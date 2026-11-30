@@ -1292,14 +1292,16 @@ export async function crearPqrs(datos: PqrsFormulario): Promise<Response> {
 
 export type Periodo = { tipo: "dia" | "mes" | "rango"; desde: string; hasta: string };
 
-/** `dia` (AAAA-MM-DD) o `mes` (AAAA-MM); sin filtro, el backend asume hoy. La
+/** `dia` (AAAA-MM-DD), `mes` (AAAA-MM) o el par `desde` y `hasta`; sin filtro, el backend asume hoy. La
  * recepcionista solo puede pedir ventas de hoy; los demas indicadores son solo del administrador. */
-export type FiltroIndicador = { dia?: string; mes?: string };
+export type FiltroIndicador = { dia?: string; mes?: string; desde?: string; hasta?: string };
 
 function consultaDeIndicador(filtro: FiltroIndicador): string {
   const params = new URLSearchParams();
   if (filtro.dia) params.set("dia", filtro.dia);
   if (filtro.mes) params.set("mes", filtro.mes);
+  if (filtro.desde) params.set("desde", filtro.desde);
+  if (filtro.hasta) params.set("hasta", filtro.hasta);
   const consulta = params.toString();
   return consulta ? `?${consulta}` : "";
 }

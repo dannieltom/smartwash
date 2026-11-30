@@ -34,6 +34,10 @@
 
   --sw-hard-color: #0c1a2b;
   --sw-guias: rgb(12 26 43 / 0.06);
+
+  --sw-viz-1: #257de0;
+  --sw-viz-2: #f47230;
+  --sw-viz-3: #00b894;
 }
 
 @theme inline {
@@ -71,6 +75,10 @@
 
     --sw-hard-color: #1c6f8c;
     --sw-guias: rgb(234 241 247 / 0.07);
+
+    --sw-viz-1: #338ced;
+    --sw-viz-2: #e76624;
+    --sw-viz-3: #00a888;
   }
 }
 
@@ -103,6 +111,10 @@
 
   --sw-hard-color: #1c6f8c;
   --sw-guias: rgb(234 241 247 / 0.07);
+
+  --sw-viz-1: #338ced;
+  --sw-viz-2: #e76624;
+  --sw-viz-3: #00a888;
 }
 
 html {
