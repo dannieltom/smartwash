@@ -15,6 +15,7 @@ const PUBLICOS: Enlace[] = [
   { href: "/#servicios", label: "Servicios" },
   { href: "/#como-funciona", label: "Como funciona" },
   { href: "/rastrear-pedido", label: "Rastrear pedido" },
+  { href: "/mis-puntos", label: "Mis puntos" },
   { href: "/pqrs", label: "PQRS" },
 ];
 

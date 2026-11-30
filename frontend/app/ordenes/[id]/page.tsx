@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import {
   getCliente,
+  getComprobantesOrden,
   getConfiguracionDescuentos,
   getCurrentUser,
   getHistorialOrden,
@@ -34,6 +35,7 @@ import AvisoCliente from "./aviso-cliente";
 import CambiarEstado from "./cambiar-estado";
 import CancelarOrden from "./cancelar-orden";
 import CanjearPuntos from "./canjear-puntos";
+import Comprobantes from "./comprobante";
 import DecisionEntrega from "./decision-entrega";
 import DecisionProceso from "./decision-proceso";
 import NovedadesOrden from "./novedades-orden";
@@ -68,7 +70,7 @@ export default async function OrdenPage({
   const { registrada } = await searchParams;
   const puedeEditar = user.rol !== "operario";
 
-  const [orden, tiposPrenda, materiales, servicios, tarifas, pagos, operarios, novedades, historial, configuracion] = await Promise.all([
+  const [orden, tiposPrenda, materiales, servicios, tarifas, pagos, operarios, novedades, historial, configuracion, comprobantes] = await Promise.all([
     getOrden(id, cookieStore),
     puedeEditar ? getTiposPrenda(cookieStore) : null,
     puedeEditar ? getMateriales(cookieStore) : null,
@@ -79,6 +81,7 @@ export default async function OrdenPage({
     getNovedadesOrden(id, cookieStore),
     puedeEditar ? getHistorialOrden(id, cookieStore) : null,
     puedeEditar ? getConfiguracionDescuentos(cookieStore) : null,
+    puedeEditar ? getComprobantesOrden(id, cookieStore) : null,
   ]);
 
   if (orden === null) {
@@ -219,6 +222,8 @@ export default async function OrdenPage({
           )}
         </ClayCard>
       )}
+
+      {comprobantes && <Comprobantes comprobantes={comprobantes} />}
 
       <h2 className="mb-3 text-lg font-bold text-(--sw-ink)">Prendas</h2>
       <div className="flex flex-col gap-3">

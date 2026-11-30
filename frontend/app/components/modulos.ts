@@ -119,6 +119,14 @@ export const MODULOS: Modulo[] = [
     color: "mint",
     roles: ["administrador", "recepcionista"],
   },
+  {
+    href: "/indicadores",
+    etiqueta: "Indicadores",
+    titulo: "Indicadores",
+    texto: "Ventas, servicios, clientes frecuentes, ordenes por estado y fidelizacion.",
+    color: "blue",
+    roles: ["administrador", "recepcionista"],
+  },
 ];
 
 export function modulosDe(rol: Rol): Modulo[] {
