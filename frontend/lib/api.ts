@@ -435,6 +435,118 @@ export async function actualizarReglaDescuento(
   return api(`/fidelizacion/reglas-descuento/${id}`, { method: "PATCH", body: datos });
 }
 
+/* ------------------------- Fidelizacion: promociones por segmento (HU28) ------------------------- */
+
+/** El segmento de una promocion es la clasificacion del cliente: no hay un endpoint de segmentos. */
+export const SEGMENTOS_PROMOCION: Cliente["clasificacion"][] = ["Ocasional", "Frecuente", "VIP"];
+
+export type Promocion = {
+  id: number;
+  nombre: string;
+  descripcion: string;
+  tipo: ReglaDescuento["tipo"];
+  valor: string;
+  segmentos: Cliente["clasificacion"][];
+  activa: boolean;
+  vigente_desde: string;
+  vigente_hasta: string;
+  /** Activa y con hoy dentro de la vigencia, segun el backend. */
+  disponible: boolean;
+};
+
+export type PromocionFormulario = Omit<Promocion, "id" | "disponible">;
+
+export async function getPromociones(cookieStore: CookieStore): Promise<Promocion[] | null> {
+  return fetchBackend<Promocion[]>("/fidelizacion/promociones", cookieStore);
+}
+
+export async function crearPromocion(datos: PromocionFormulario): Promise<Response> {
+  return api("/fidelizacion/promociones", { method: "POST", body: datos });
+}
+
+export type ResumenEnvio = { enviados: number; sin_correo: number; fallidos: number };
+
+/** El backend registra cada correo que sale (HU33) dentro de esta misma peticion;
+ * no hay un endpoint de auditoria aparte que llamar. */
+export type ResultadoComunicaciones = {
+  recordatorios: ResumenEnvio;
+  promociones: ResumenEnvio;
+};
+
+export async function enviarComunicaciones(): Promise<Response> {
+  return api("/fidelizacion/comunicaciones/enviar", { method: "POST" });
+}
+
+/* ------------------------- Fidelizacion: clientes inactivos (HU29) ------------------------- */
+
+export type ReglaInactividad = {
+  id: number;
+  nombre: string;
+  dias_sin_compra: number;
+  puntos: number;
+  activa: boolean;
+};
+
+export async function getReglasInactividad(
+  cookieStore: CookieStore,
+): Promise<ReglaInactividad[] | null> {
+  return fetchBackend<ReglaInactividad[]>("/fidelizacion/reglas-inactividad", cookieStore);
+}
+
+export async function crearReglaInactividad(datos: Omit<ReglaInactividad, "id">): Promise<Response> {
+  return api("/fidelizacion/reglas-inactividad", { method: "POST", body: datos });
+}
+
+export async function actualizarReglaInactividad(
+  id: number,
+  datos: Partial<Omit<ReglaInactividad, "id">>,
+): Promise<Response> {
+  return api(`/fidelizacion/reglas-inactividad/${id}`, { method: "PATCH", body: datos });
+}
+
+export type ClienteInactivo = {
+  id: number;
+  nombre_completo: string;
+  documento: string;
+  clasificacion: Cliente["clasificacion"];
+  puntos: number;
+  ultima_actividad: string;
+  dias_inactivo: number;
+};
+
+/** 409 cuando no hay ninguna regla de inactividad activa: hay que configurar al menos una. */
+export async function getClientesInactivos(): Promise<Response> {
+  return api("/fidelizacion/clientes-inactivos");
+}
+
+export type ResultadoAsignacionInactividad = { beneficios: number; puntos: number; clientes: number };
+
+export async function asignarBeneficiosInactividad(): Promise<Response> {
+  return api("/fidelizacion/clientes-inactivos/asignar-beneficios", { method: "POST" });
+}
+
+/* --------------------------- Fidelizacion: portal del cliente (HU30) --------------------------- */
+
+export type BeneficioDisponible = {
+  nombre: string;
+  descripcion: string;
+  tipo: ReglaDescuento["tipo"];
+  valor: string;
+  vigente_hasta: string;
+};
+
+export type MisPuntos = {
+  puntos: number;
+  valor_puntos: string;
+  beneficios: BeneficioDisponible[];
+  mensaje: string | null;
+};
+
+/** Publica: mismo acceso y limite de intentos que la consulta de pedidos del portal (HU17). */
+export async function consultarMisPuntos(documento: string, correo: string): Promise<Response> {
+  return api("/fidelizacion/mis-puntos", { method: "POST", body: { documento, correo } });
+}
+
 /* --------------------------- Recuperacion de contrasena (HU02) --------------------------- */
 
 export async function solicitarRecuperacionPassword(identificador: string): Promise<Response> {
@@ -517,6 +629,10 @@ export type Orden = {
   descuento: string;
   descuento_novedad: string;
   descuento_dano: string;
+  descuento_puntos: string;
+  puntos_canjeados: number;
+  /** Lo que vale un punto al canjearlo; lo define el backend. */
+  pesos_por_punto: string;
   valor_total: string;
   abono_requerido: string;
   fecha_estimada_entrega: string | null;
@@ -629,6 +745,57 @@ export async function getHistorialOrden(
 
 export async function getOrden(id: number, cookieStore: CookieStore): Promise<Orden | null> {
   return fetchBackend<Orden>(`/ordenes/${id}`, cookieStore);
+}
+
+/* ------------------------------- Comprobantes digitales (HU22) ------------------------------- */
+
+export type LineaServicioComprobante = { servicio: string; valor: string };
+
+export type LineaPrendaComprobante = {
+  tipo_prenda: string;
+  material: string | null;
+  cantidad: number;
+  servicios: LineaServicioComprobante[];
+  valor: string;
+};
+
+export type PagoComprobante = { fecha: string | null; metodo: string; monto: string };
+
+export type ContenidoComprobanteAbono = {
+  codigo: string;
+  cliente: string;
+  prendas: LineaPrendaComprobante[];
+  subtotal: string;
+  descuento: string;
+  total_servicio: string;
+  total_pagado: string;
+  saldo_pendiente: string;
+  pagos: PagoComprobante[];
+  fecha_estimada_entrega: string | null;
+};
+
+export type ContenidoComprobanteEntrega = {
+  codigo: string;
+  cliente: string;
+  estado: EstadoOrden;
+  estado_pago: Orden["estado_pago"];
+  fecha_entrega: string | null;
+  total_servicio: string;
+  total_pagado: string;
+  pagos: PagoComprobante[];
+  prendas: (LineaPrendaComprobante & { observaciones: string[] })[];
+};
+
+/** Copia congelada de la orden al momento de generarse (HU22): no se recalcula al consultarla. */
+export type Comprobante =
+  | { tipo: "abono"; tipo_nombre: string; generado_en: string; contenido: ContenidoComprobanteAbono }
+  | { tipo: "entrega"; tipo_nombre: string; generado_en: string; contenido: ContenidoComprobanteEntrega };
+
+export async function getComprobantesOrden(
+  id: number,
+  cookieStore: CookieStore,
+): Promise<Comprobante[] | null> {
+  return fetchBackend<Comprobante[]>(`/ordenes/${id}/comprobantes`, cookieStore);
 }
 
 /** Lo que devuelve OrdenBandejaSerializer: sin cliente ni valores, solo lo que
@@ -938,6 +1105,11 @@ export async function cancelarOrden(id: number, motivo: string): Promise<Respons
   return api(`/ordenes/${id}/cancelacion`, { method: "POST", body: { motivo } });
 }
 
+/** HU27: descuenta puntos del saldo del cliente y los convierte en descuento de la orden. */
+export async function canjearPuntos(id: number, puntos: number): Promise<Response> {
+  return api(`/ordenes/${id}/canje-puntos`, { method: "POST", body: { puntos } });
+}
+
 /** Asigna o reasigna la orden (HU10). El backend valida el rol, el abono, que
  * el operario este activo y que el estado de la orden lo permita. */
 export async function asignarOperario(id: number, operario: number): Promise<Response> {
@@ -1114,5 +1286,76 @@ export type PqrsFormulario = {
 
 export async function crearPqrs(datos: PqrsFormulario): Promise<Response> {
   return api("/pqrs", { method: "POST", body: datos });
+}
+
+/* ------------------------------- Indicadores (HU34, EP10) ------------------------------- */
+
+export type Periodo = { tipo: "dia" | "mes" | "rango"; desde: string; hasta: string };
+
+/** `dia` (AAAA-MM-DD) o `mes` (AAAA-MM); sin filtro, el backend asume hoy. La
+ * recepcionista solo puede pedir ventas de hoy; los demas indicadores son solo del administrador. */
+export type FiltroIndicador = { dia?: string; mes?: string };
+
+function consultaDeIndicador(filtro: FiltroIndicador): string {
+  const params = new URLSearchParams();
+  if (filtro.dia) params.set("dia", filtro.dia);
+  if (filtro.mes) params.set("mes", filtro.mes);
+  const consulta = params.toString();
+  return consulta ? `?${consulta}` : "";
+}
+
+export type VentaDelDia = { fecha: string; total: string };
+export type Ventas = { periodo: Periodo; total: string; por_dia: VentaDelDia[]; sin_datos: boolean };
+
+export async function getVentas(filtro: FiltroIndicador = {}): Promise<Response> {
+  return api(`/indicadores/ventas${consultaDeIndicador(filtro)}`);
+}
+
+export type ServicioIndicador = { id: number; nombre: string; cantidad: number; valor: string };
+export type TipoPrendaIndicador = { id: number; nombre: string; cantidad: number; valor: string };
+export type ServiciosYPrendas = {
+  periodo: Periodo;
+  servicios: ServicioIndicador[];
+  tipos_de_prenda: TipoPrendaIndicador[];
+  sin_datos: boolean;
+  nota: string;
+};
+
+export async function getServiciosYPrendas(filtro: FiltroIndicador = {}): Promise<Response> {
+  return api(`/indicadores/servicios-y-prendas${consultaDeIndicador(filtro)}`);
+}
+
+export type ClienteFrecuente = {
+  id: number;
+  nombre_completo: string;
+  documento: string;
+  ordenes: number;
+};
+export type ClientesFrecuentes = { periodo: Periodo; clientes: ClienteFrecuente[]; sin_datos: boolean };
+
+export async function getClientesFrecuentes(filtro: FiltroIndicador = {}): Promise<Response> {
+  return api(`/indicadores/clientes-frecuentes${consultaDeIndicador(filtro)}`);
+}
+
+export type OrdenPorEstado = { estado: EstadoOrden; ordenes: number };
+export type OrdenesPorEstado = { estados: OrdenPorEstado[]; total: number };
+
+export async function getOrdenesPorEstado(): Promise<Response> {
+  return api("/indicadores/ordenes-por-estado");
+}
+
+export type ClientesPorClasificacion = { clasificacion: Cliente["clasificacion"]; clientes: number };
+export type IndicadoresFidelizacion = {
+  periodo: Periodo;
+  clientes_por_clasificacion: ClientesPorClasificacion[];
+  puntos_en_circulacion: number;
+  promociones_vigentes: number;
+  puntos_por_inactividad: number;
+  /** null cuando no hay ninguna regla de inactividad activa. */
+  clientes_inactivos: number | null;
+};
+
+export async function getIndicadoresFidelizacion(filtro: FiltroIndicador = {}): Promise<Response> {
+  return api(`/indicadores/fidelizacion${consultaDeIndicador(filtro)}`);
 }
 

@@ -24,7 +24,7 @@ from rest_framework.throttling import SimpleRateThrottle
 from catalogo.models import Material, NivelDificultad, Servicio, Tarifa, TipoPrenda, redondear_a_100
 from clientes.models import Cliente
 from core.pruebas import PruebasDeListaMixin
-from fidelizacion.models import ReglaDescuento
+from fidelizacion.models import Promocion, ReglaDescuento
 from pagos.models import Pago
 from turnos.models import Turno
 
@@ -525,6 +525,35 @@ class RegistrarOrdenApiTests(CatalogoDePruebaMixin, APITestCase):
 
         self.assertEqual(Decimal(response.json()["descuento"]), Decimal("2700"))
         self.assertEqual(Decimal(response.json()["valor_total"]), Decimal("24300"))
+
+    def test_una_promocion_vigente_del_segmento_del_cliente_descuenta_en_la_orden(self):
+        self.tarifa(self.pantalon, self.planchado, "27000")
+        hoy = timezone.localdate()
+        ReglaDescuento.objects.create(
+            nombre="5%", tipo="porcentaje", valor=5, vigente_desde=date(2020, 1, 1)
+        )
+        promocion = Promocion.objects.create(
+            nombre="20%", tipo="porcentaje", valor=20,
+            vigente_desde=hoy, vigente_hasta=hoy,
+        )
+        promocion.segmentos.create(clasificacion=self.cliente.clasificacion)
+
+        response = self.registrar(self.prenda(self.planchado, tipo=self.pantalon, cantidad=1))
+
+        self.assertEqual(Decimal(response.json()["descuento"]), Decimal("5400"))
+
+    def test_una_promocion_de_otro_segmento_no_descuenta_en_la_orden(self):
+        self.tarifa(self.pantalon, self.planchado, "27000")
+        hoy = timezone.localdate()
+        promocion = Promocion.objects.create(
+            nombre="Solo VIP", tipo="porcentaje", valor=20,
+            vigente_desde=hoy, vigente_hasta=hoy,
+        )
+        promocion.segmentos.create(clasificacion=Cliente.Clasificacion.VIP)
+
+        response = self.registrar(self.prenda(self.planchado, tipo=self.pantalon, cantidad=1))
+
+        self.assertEqual(Decimal(response.json()["descuento"]), Decimal("0"))
 
     def test_sin_regla_aplicable_el_descuento_es_cero(self):
         ReglaDescuento.objects.create(
@@ -3963,17 +3992,25 @@ class AcumularPuntosTests(CatalogoDePruebaMixin, APITestCase):
         self.assertFalse(self.orden.historial.filter(tipo_evento=Evento.ENTREGA).exists())
 
 
+def otras_apps(executor):
+    # notificaciones depende de la ultima migracion de ordenes: su estado arrastraria
+    # el modelo actual de Orden sobre una tabla ya revertida.
+    return [
+        nodo
+        for nodo in executor.loader.graph.leaf_nodes()
+        if nodo[0] not in ("ordenes", "notificaciones")
+    ]
+
+
 class MigracionValorUnitarioDeclaradoTests(TransactionTestCase):
     antes = [("ordenes", "0013_dano_cantidad_afectada")]
     despues = [("ordenes", "0014_dano_valor_unitario_declarado")]
-    # Al terminar, la base vuelve a la ultima migracion para las pruebas que siguen.
-    ultima = [("ordenes", "0015_quitar_duracion_estimada")]
 
     def test_un_dano_existente_conserva_su_total_y_reparte_el_valor_por_unidad(self):
         executor = MigrationExecutor(connection)
         executor.migrate(self.antes)
         # Todo con los modelos de ese momento: la tabla de ordenes tambien era distinta.
-        otras = [nodo for nodo in executor.loader.graph.leaf_nodes() if nodo[0] != "ordenes"]
+        otras = otras_apps(executor)
         apps = executor.loader.project_state(otras + self.antes).apps
         recepcion = apps.get_model("accounts", "User").objects.create(username="r", rol="recepcionista")
         cliente = apps.get_model("clientes", "Cliente").objects.create(
@@ -4005,8 +4042,11 @@ class MigracionValorUnitarioDeclaradoTests(TransactionTestCase):
             (dano.valor_declarado, dano.valor_unitario_declarado, dano.valor_servicio),
             (Decimal("75000"), Decimal("25000"), Decimal("54000")),
         )
-        executor.loader.build_graph()
-        executor.migrate(self.ultima)
+
+    def tearDown(self):
+        # La base vuelve a la ultima migracion para las pruebas que siguen.
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 
@@ -4017,7 +4057,7 @@ class MigracionTipoDeQuejaTests(TransactionTestCase):
     def test_las_quejas_anteriores_quedan_como_queja(self):
         executor = MigrationExecutor(connection)
         executor.migrate(self.antes)
-        otras = [nodo for nodo in executor.loader.graph.leaf_nodes() if nodo[0] != "ordenes"]
+        otras = otras_apps(executor)
         apps = executor.loader.project_state(otras + self.antes).apps
         recepcion = apps.get_model("accounts", "User").objects.create(username="r", rol="recepcionista")
         cliente = apps.get_model("clientes", "Cliente").objects.create(
@@ -4032,9 +4072,14 @@ class MigracionTipoDeQuejaTests(TransactionTestCase):
 
         executor.loader.build_graph()
         executor.migrate(self.despues)
+        apps = executor.loader.project_state(otras + self.despues).apps
 
-        queja = Queja.objects.get()
+        queja = apps.get_model("ordenes", "Queja").objects.get()
         self.assertEqual((queja.tipo, queja.orden.codigo), (Queja.Tipo.QUEJA, "SW-VIEJA001"))
+
+    def tearDown(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
 
 BOGOTA = ZoneInfo("America/Bogota")
 
@@ -4252,6 +4297,21 @@ class ComprobanteAlAbonarTests(CatalogoDePruebaMixin, APITestCase):
             (contenido["pagos"][0]["metodo"], contenido["pagos"][0]["monto"]), ("Efectivo", "5000.00")
         )
         self.assertRegex(contenido["pagos"][0]["fecha"], r"-05:00$")
+
+    def test_el_descuento_del_comprobante_incluye_los_puntos_canjeados(self):
+        Cliente.objects.filter(pk=self.cliente.pk).update(puntos=500)
+        canje = self.client.post(
+            f"/api/ordenes/{self.orden.pk}/canje-puntos", {"puntos": 300}, format="json"
+        )
+        self.assertEqual(canje.status_code, 200, canje.json())
+
+        self.pagar("5000")
+
+        contenido = Comprobante.objects.get().contenido
+        self.assertEqual(contenido["subtotal"], "16000.00")
+        self.assertEqual(contenido["descuento"], "3000.00")
+        self.assertEqual(contenido["total_servicio"], "13000.00")
+        self.assertEqual(contenido["saldo_pendiente"], "8000.00")
 
     def test_un_pago_por_debajo_del_abono_no_genera_comprobante(self):
         self.pagar("1000")
@@ -5184,3 +5244,158 @@ class ListaAlertasPaginadaApiTests(APITestCase):
             self.orden(dias)
         with self.assertNumQueries(len(una.captured_queries)):
             self.assertEqual(len(self.codigos(pagina=1)), 7)
+
+
+class CanjearPuntosApiTests(CatalogoDePruebaMixin, APITestCase):
+    def setUp(self):
+        self.crear_catalogo()
+        self.client.force_authenticate(self.recepcionista)
+        # Dos prendas: 6000 + 10000 = 16000.
+        self.registrar(self.prenda(self.planchado), self.prenda(self.lavado, color="rojo"))
+        self.orden = Orden.objects.get()
+        Cliente.objects.filter(pk=self.cliente.pk).update(puntos=500)
+        self.url = f"/api/ordenes/{self.orden.pk}/canje-puntos"
+
+    def canjear(self, puntos):
+        return self.client.post(self.url, {"puntos": puntos}, format="json")
+
+    def saldo(self):
+        self.cliente.refresh_from_db()
+        return self.cliente.puntos
+
+    def sin_cambios(self):
+        self.orden.refresh_from_db()
+        self.assertEqual(self.saldo(), 500)
+        self.assertEqual(self.orden.descuento_puntos, Decimal("0"))
+        self.assertEqual(self.orden.valor_total, Decimal("16000"))
+        self.assertFalse(self.orden.historial.filter(tipo_evento=Evento.CANJE_PUNTOS).exists())
+
+    def test_descuenta_los_puntos_del_saldo_y_aplica_el_beneficio_a_la_orden(self):
+        response = self.canjear(300)
+
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertEqual(self.saldo(), 200)
+        self.assertEqual(Decimal(response.json()["descuento_puntos"]), Decimal("3000"))
+        self.assertEqual(response.json()["puntos_canjeados"], 300)
+        self.assertEqual(Decimal(response.json()["valor_total"]), Decimal("13000"))
+        evento = self.orden.historial.filter(tipo_evento=Evento.CANJE_PUNTOS).get()
+        self.assertEqual(evento.usuario, self.recepcionista)
+        self.assertEqual(
+            evento.detalle,
+            "300 puntos canjeados por $3000. Saldo del cliente: 200. Nuevo total $13000.00",
+        )
+
+    def test_en_espera_el_abono_minimo_se_calcula_sobre_el_total_con_el_canje(self):
+        self.canjear(300)
+
+        self.orden.refresh_from_db()
+        self.assertEqual(self.orden.abono_requerido, Decimal("3900"))
+
+    def test_varios_canjes_se_acumulan_en_la_orden(self):
+        self.canjear(100)
+        self.canjear(200)
+
+        self.orden.refresh_from_db()
+        self.assertEqual(self.saldo(), 200)
+        self.assertEqual(self.orden.descuento_puntos, Decimal("3000"))
+
+    def test_el_beneficio_se_conserva_al_agregar_prendas(self):
+        self.canjear(300)
+
+        self.client.post(
+            f"/api/ordenes/{self.orden.pk}/prendas", self.prenda(self.planchado), format="json"
+        )
+
+        self.orden.refresh_from_db()
+        self.assertEqual(self.orden.descuento_puntos, Decimal("3000"))
+        self.assertEqual(self.orden.valor_total, Decimal("19000"))
+
+    def test_cancelar_la_orden_devuelve_los_puntos_canjeados(self):
+        self.canjear(300)
+        self.canjear(100)
+        self.assertEqual(self.saldo(), 100)
+
+        response = self.client.post(
+            f"/api/ordenes/{self.orden.pk}/cancelacion", {"motivo": "El cliente se retracto"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertEqual(self.saldo(), 500)
+        evento = self.orden.historial.filter(tipo_evento=Evento.CANCELACION).get()
+        self.assertIn("Puntos devueltos al cliente: 400 (saldo 500)", evento.detalle)
+
+    def test_devuelve_los_puntos_con_el_valor_del_punto_que_se_uso_al_canjear(self):
+        self.canjear(300)
+
+        with override_settings(PESOS_POR_PUNTO=Decimal("25")):
+            self.client.post(
+                f"/api/ordenes/{self.orden.pk}/cancelacion", {"motivo": "Cambio de planes"}, format="json"
+            )
+
+        self.assertEqual(self.saldo(), 500)
+
+    def test_cancelar_sin_canje_no_toca_el_saldo(self):
+        response = self.client.post(
+            f"/api/ordenes/{self.orden.pk}/cancelacion", {"motivo": "Cambio de planes"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertEqual(self.saldo(), 500)
+        evento = self.orden.historial.filter(tipo_evento=Evento.CANCELACION).get()
+        self.assertNotIn("Puntos devueltos", evento.detalle)
+
+    def test_rechaza_canjear_mas_puntos_que_el_saldo(self):
+        response = self.canjear(501)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("solo tiene 500 puntos", str(response.json()))
+        self.sin_cambios()
+
+    def test_rechaza_un_descuento_mayor_que_el_total_de_la_orden(self):
+        Cliente.objects.filter(pk=self.cliente.pk).update(puntos=2000)
+
+        response = self.canjear(1601)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("supera el total de la orden", str(response.json()))
+        self.assertEqual(self.saldo(), 2000)
+
+    def test_datos_invalidos_no_realizan_ningun_cambio(self):
+        for puntos in (None, 0, -5, "abc"):
+            with self.subTest(puntos=puntos):
+                datos = {} if puntos is None else {"puntos": puntos}
+
+                response = self.client.post(self.url, datos, format="json")
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("puntos", response.json())
+        self.sin_cambios()
+
+    def test_solo_se_canjea_en_una_orden_activa(self):
+        for estado in Orden.Estado.values:
+            if estado in (Orden.Estado.EN_ESPERA, Orden.Estado.RECIBIDA, Orden.Estado.CLASIFICADA):
+                continue
+            with self.subTest(estado=estado):
+                Orden.objects.filter(pk=self.orden.pk).update(estado=estado)
+
+                response = self.canjear(100)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("solo se canjean antes de", str(response.json()))
+        self.assertEqual(self.saldo(), 500)
+
+    def test_el_operario_recibe_403(self):
+        operario = User.objects.create_user(username="op", password="x", rol=User.Rol.OPERARIO)
+        self.client.force_authenticate(operario)
+
+        self.assertEqual(self.canjear(100).status_code, 403)
+        self.sin_cambios()
+
+    def test_si_la_base_falla_no_se_descuentan_puntos(self):
+        with mock.patch(
+            "ordenes.views.registrar_evento", side_effect=OperationalError("sin conexion")
+        ), self.assertLogs("ordenes.historial", level="ERROR"):
+            response = self.canjear(300)
+
+        self.assertEqual(response.status_code, 503)
+        self.sin_cambios()
