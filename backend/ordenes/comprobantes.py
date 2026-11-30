@@ -59,7 +59,9 @@ def contenido_de_abono(orden):
         "cliente": orden.cliente.nombre_completo,
         "prendas": [linea_de(prenda) for prenda in prendas_de(orden)],
         "subtotal": importe(orden.subtotal),
-        "descuento": importe(orden.descuento),
+        # Todos los descuentos juntos (fidelizacion, puntos canjeados, novedad y dano):
+        # asi subtotal - descuento siempre es el total del servicio.
+        "descuento": importe(orden.subtotal - orden.valor_total),
         "total_servicio": importe(orden.valor_total),
         "total_pagado": importe(orden.total_pagado()),
         "saldo_pendiente": importe(orden.saldo_pendiente()),

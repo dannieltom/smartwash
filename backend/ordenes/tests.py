@@ -4298,6 +4298,21 @@ class ComprobanteAlAbonarTests(CatalogoDePruebaMixin, APITestCase):
         )
         self.assertRegex(contenido["pagos"][0]["fecha"], r"-05:00$")
 
+    def test_el_descuento_del_comprobante_incluye_los_puntos_canjeados(self):
+        Cliente.objects.filter(pk=self.cliente.pk).update(puntos=500)
+        canje = self.client.post(
+            f"/api/ordenes/{self.orden.pk}/canje-puntos", {"puntos": 300}, format="json"
+        )
+        self.assertEqual(canje.status_code, 200, canje.json())
+
+        self.pagar("5000")
+
+        contenido = Comprobante.objects.get().contenido
+        self.assertEqual(contenido["subtotal"], "16000.00")
+        self.assertEqual(contenido["descuento"], "3000.00")
+        self.assertEqual(contenido["total_servicio"], "13000.00")
+        self.assertEqual(contenido["saldo_pendiente"], "8000.00")
+
     def test_un_pago_por_debajo_del_abono_no_genera_comprobante(self):
         self.pagar("1000")
 
