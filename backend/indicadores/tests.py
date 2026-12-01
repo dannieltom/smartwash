@@ -434,26 +434,72 @@ class OrdenesPorEstadoTests(IndicadoresBase):
                 self.entrar(usuario)
                 self.assertEqual(self.client.get(self.RUTA).status_code, esperado)
 
-    def test_con_periodo_cuenta_solo_las_ordenes_recibidas_en_esas_fechas(self):
-        from ordenes.models import Orden as O
 
+class OrdenesDelPeriodoTests(IndicadoresBase):
+    RUTA = "/api/indicadores/ordenes-del-periodo"
+
+    def mover(self, orden, destino, dias_atras, anterior="En espera"):
+        Orden.objects.filter(pk=orden.pk).update(estado=destino)
+        with mock.patch("django.utils.timezone.now", return_value=self.instante(dias_atras)):
+            HistorialOrden.objects.create(
+                orden=orden,
+                tipo_evento=HistorialOrden.TipoEvento.CAMBIO_ESTADO,
+                usuario=self.admin,
+                detalle=f"{anterior} → {destino}",
+            )
+
+    def consultar(self, dias_atras, **extra):
+        consulta = "&".join([f"dia={self.dia(dias_atras).isoformat()}", *(f"{k}={v}" for k, v in extra.items())])
+        return self.client.get(f"{self.RUTA}?{consulta}").json()
+
+    def test_cada_orden_sale_en_la_etapa_donde_quedo_al_cerrar_el_dia(self):
         self.entrar(self.recepcion)
-        vieja = self.orden(estado=O.Estado.EN_ESPERA)
-        self.orden(estado=O.Estado.EN_ESPERA)
-        O.objects.filter(pk=vieja.pk).update(creado_en=self.instante(40))
+        orden = self.orden()
+        Orden.objects.filter(pk=orden.pk).update(creado_en=self.instante(2))
+        self.mover(orden, "Recibida", 2)
+        self.mover(orden, "Clasificada", 1, anterior="Recibida")
+        self.mover(orden, "Entregada", 0, anterior="Clasificada")
 
-        todas = self.client.get(self.RUTA).json()
-        hoy = self.client.get(f"{self.RUTA}?dia={self.dia(0).isoformat()}").json()
-        mes_viejo = self.client.get(f"{self.RUTA}?mes={self.dia(40).strftime('%Y-%m')}").json()
+        cuenta = lambda datos: {f["estado"]: f["ordenes"] for f in datos["estados"] if f["ordenes"]}  # noqa: E731
 
-        self.assertEqual(todas["total"], 2)
-        self.assertEqual(hoy["total"], 1)
-        self.assertEqual(mes_viejo["total"], 1)
+        self.assertEqual(cuenta(self.consultar(2)), {"Recibida": 1})
+        self.assertEqual(cuenta(self.consultar(1)), {"Clasificada": 1})
+        self.assertEqual(cuenta(self.consultar(0)), {"Entregada": 1})
+        self.assertEqual(self.consultar(0)["total"], 1)
 
-    def test_la_recepcionista_no_puede_pedir_rango(self):
+    def test_una_orden_vieja_pagada_hoy_cuenta_en_hoy_y_no_en_ayer(self):
         self.entrar(self.recepcion)
+        vieja = self.orden()
+        Orden.objects.filter(pk=vieja.pk).update(creado_en=self.instante(40))
+        self.pagar(vieja, "1000")
+
+        self.assertEqual(self.consultar(0)["total"], 1)
+        self.assertEqual(self.consultar(1)["total"], 0)
+
+    def test_filtra_por_estado_busca_y_limita_la_lista(self):
+        self.entrar(self.recepcion)
+        ana = self.orden(cliente=self.cliente("Ana"))
+        self.orden(cliente=self.cliente("Beto"))
+        self.mover(ana, "Entregada", 0)
+
+        entregadas = self.consultar(0, estado="Entregada")
+        buscada = self.consultar(0, buscar="beto")
+        una = self.consultar(0, limite=1)
+
+        self.assertEqual([f["id"] for f in entregadas["resultados"]], [ana.pk])
+        self.assertEqual(entregadas["total_estado"], 1)
+        self.assertEqual(entregadas["resultados"][0]["estado"], "Entregada")
+        self.assertEqual(len(buscada["resultados"]), 1)
+        self.assertNotEqual(buscada["resultados"][0]["id"], ana.pk)
+        self.assertEqual(len(una["resultados"]), 1)
+        self.assertEqual(una["total_estado"], 2)
+
+    def test_la_recepcionista_no_puede_pedir_rango_y_el_operario_nada(self):
         hoy = self.dia(0).isoformat()
+        self.entrar(self.recepcion)
         self.assertEqual(self.client.get(f"{self.RUTA}?desde={hoy}&hasta={hoy}").status_code, 403)
+        self.entrar(self.operario)
+        self.assertEqual(self.client.get(f"{self.RUTA}?dia={hoy}").status_code, 403)
 
 
 class FidelizacionIndicadoresTests(IndicadoresBase):

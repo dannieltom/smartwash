@@ -9,6 +9,9 @@ from clientes.models import Cliente
 from fidelizacion.models import BeneficioInactividad, Promocion, ReglaInactividad
 from fidelizacion.services import clientes_inactivos
 from ordenes.models import HistorialOrden, Orden, OrdenServicio, Prenda
+from core.listas import buscar_por_palabras
+from ordenes.estimacion import transiciones
+from ordenes.movimiento import con_movimiento
 from pagos.models import Pago
 from satisfaccion.models import Calificacion
 
@@ -200,19 +203,58 @@ ESTADOS_EN_ORDEN = (
 )
 
 
-def ordenes_por_estado(periodo=None):
-    """Las ordenes por su estado actual; con periodo, solo las recibidas (creadas) en esas fechas."""
-    ordenes = Orden.objects.all()
-    if periodo is not None:
-        ordenes = ordenes.filter(creado_en__gte=periodo.inicio, creado_en__lt=periodo.fin)
-    cuenta = dict(ordenes.order_by().values_list("estado").annotate(total=Count("id")))
+def ordenes_por_estado():
+    cuenta = dict(Orden.objects.values_list("estado").annotate(total=Count("id")))
     estados = [
         {"estado": estado.value, "ordenes": cuenta.get(estado.value, 0)} for estado in ESTADOS_EN_ORDEN
     ]
-    resultado = {"estados": estados, "total": sum(fila["ordenes"] for fila in estados)}
-    if periodo is not None:
-        resultado["periodo"] = periodo.como_dict()
-    return resultado
+    return {"estados": estados, "total": sum(fila["ordenes"] for fila in estados)}
+
+
+def estado_al_cierre(orden, fin):
+    """El estado que tenia la orden justo antes de `fin`, segun los cambios de su historial."""
+    estado = Orden.Estado.EN_ESPERA.value
+    for fecha, destino in transiciones(orden):
+        if fecha >= fin:
+            break
+        estado = destino
+    return estado
+
+
+CAMPOS_DE_BUSQUEDA = ("codigo", "cliente__nombre_completo", "cliente__documento", "cliente__telefono")
+
+
+def ordenes_del_periodo(periodo, estado, buscar, limite):
+    """Cada orden con movimiento en el periodo, en la etapa en que quedo al cerrar (la ultima del periodo).
+
+    Una orden que hoy paso de "En espera" a "Entregada" sale solo como entregada; mirando ayer, sale donde
+    quedo ayer.
+    """
+    ordenes = con_movimiento(
+        Orden.objects.select_related("cliente").prefetch_related("historial"), periodo.inicio, periodo.fin
+    )
+    ordenes = buscar_por_palabras(ordenes, buscar, CAMPOS_DE_BUSQUEDA).order_by("-id")
+    filas = [(orden, estado_al_cierre(orden, periodo.fin)) for orden in ordenes]
+    cuenta = {}
+    for _, etapa in filas:
+        cuenta[etapa] = cuenta.get(etapa, 0) + 1
+    elegidas = [(orden, etapa) for orden, etapa in filas if not estado or etapa == estado]
+    return {
+        "periodo": periodo.como_dict(),
+        "total": len(filas),
+        "estados": [{"estado": e.value, "ordenes": cuenta.get(e.value, 0)} for e in ESTADOS_EN_ORDEN],
+        "total_estado": len(elegidas),
+        "resultados": [
+            {
+                "id": orden.pk,
+                "codigo": orden.codigo,
+                "cliente": orden.cliente.nombre_completo,
+                "estado": etapa,
+                "valor_total": dinero(orden.valor_total),
+            }
+            for orden, etapa in elegidas[:limite]
+        ],
+    }
 
 
 def fidelizacion(periodo, hoy):

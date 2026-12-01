@@ -11,7 +11,7 @@ import {
   getClientesInactivos,
   getIndicadoresFidelizacion,
   getOrdenesDeEstado,
-  getOrdenesLista,
+  getOrdenesDelPeriodo,
   getOrdenesPorEstado,
   getPromocionesDelDashboard,
   getServiciosYPrendas,
@@ -24,6 +24,7 @@ import {
   type FiltroIndicador,
   type IndicadoresFidelizacion,
   type Orden,
+  type OrdenesDelPeriodo,
   type OrdenesPorEstado,
   type Pagina,
   type Promocion,
@@ -369,29 +370,19 @@ function OrdenesCard({ filtro, clave }: { filtro: FiltroIndicador; clave: string
   const [escrito, setEscrito] = useState("");
   const [buscado, setBuscado] = useState("");
   const [limite, setLimite] = useState(PRIMERAS);
-  const [conteo, setConteo] = useState<Datos<OrdenesPorEstado>>("cargando");
-  const [pagina, setPagina] = useState<Datos<Pagina<Orden>>>("cargando");
+  const [datos, setDatos] = useState<Datos<OrdenesDelPeriodo>>("cargando");
 
   useEffect(() => {
     let cancelado = false;
-    leer<OrdenesPorEstado>(getOrdenesPorEstado(filtro)).then((datos) => {
-      if (!cancelado) setConteo(datos);
-    });
+    leer<OrdenesDelPeriodo>(getOrdenesDelPeriodo(filtro, elegido === "todas" ? "" : elegido, buscado, limite)).then(
+      (respuesta) => {
+        if (!cancelado) setDatos(respuesta);
+      },
+    );
     return () => {
       cancelado = true;
     };
     // `clave` identifica el filtro; el objeto se recrea en cada render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clave]);
-
-  useEffect(() => {
-    let cancelado = false;
-    leer<Pagina<Orden>>(getOrdenesLista(elegido === "todas" ? "" : elegido, buscado, limite, filtro)).then((datos) => {
-      if (!cancelado) setPagina(datos);
-    });
-    return () => {
-      cancelado = true;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elegido, buscado, limite, clave]);
 
@@ -400,25 +391,24 @@ function OrdenesCard({ filtro, clave }: { filtro: FiltroIndicador; clave: string
     setLimite(PRIMERAS);
   }
 
-  const cargada = typeof pagina === "object" && pagina !== null;
-  const ordenes = cargada ? pagina.resultados : [];
-  const valores = ordenes.map((o) => ({ id: o.id, codigo: o.codigo, valor: o.valor_total }));
-  const colores = coloresDeOrdenes(valores);
-  const restantes = cargada ? pagina.total - ordenes.length : 0;
+  const cargada = typeof datos === "object" && datos !== null;
+  const ordenes = cargada ? datos.resultados : [];
+  const colores = coloresDeOrdenes(ordenes.map((o) => ({ id: o.id, codigo: o.codigo, valor: o.valor_total })));
+  const restantes = cargada ? datos.total_estado - ordenes.length : 0;
 
   return (
-    <Tarjeta titulo="Ordenes" datos={conteo}>
-      {typeof conteo === "object" && conteo !== null && (
+    <Tarjeta titulo="Ordenes" datos={datos}>
+      {cargada && (
         <>
           <p className="mt-1 text-xs text-(--sw-ink-soft)">
-            Ordenes recibidas en el periodo elegido, segun su estado actual. Clasificalas por estado, busca una o toca
-            una para abrirla.
+            Cada orden con movimiento en el periodo aparece una sola vez, en la etapa donde quedo al cerrar.
+            Clasificalas por estado, busca una o toca una para abrirla.
           </p>
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Clasificar por estado">
             <ChipDeEstado activo={elegido === "todas"} onClick={() => elegir("todas")}>
-              Todas · {conteo.total}
+              Todas · {datos.total}
             </ChipDeEstado>
-            {conteo.estados.map((e) => (
+            {datos.estados.map((e) => (
               <ChipDeEstado key={e.estado} activo={elegido === e.estado} onClick={() => elegir(e.estado)}>
                 {e.estado} · {e.ordenes}
               </ChipDeEstado>
@@ -427,9 +417,9 @@ function OrdenesCard({ filtro, clave }: { filtro: FiltroIndicador; clave: string
           <div className="mt-5 grid grid-cols-1 items-start gap-8 md:grid-cols-[auto_1fr]">
             {elegido === "todas" ? (
               <Dona
-                descripcion="Ordenes por estado"
-                centro={{ valor: String(conteo.total), etiqueta: conteo.total === 1 ? "orden" : "ordenes" }}
-                partes={conteo.estados
+                descripcion="Ordenes por etapa al cerrar el periodo"
+                centro={{ valor: String(datos.total), etiqueta: datos.total === 1 ? "orden" : "ordenes" }}
+                partes={datos.estados
                   .filter((e) => e.ordenes > 0)
                   .map((e, i) => ({
                     clave: e.estado,
@@ -443,8 +433,8 @@ function OrdenesCard({ filtro, clave }: { filtro: FiltroIndicador; clave: string
               <Dona
                 descripcion={`Valor de las ordenes en estado ${elegido}`}
                 sinLeyenda
-                centro={{ valor: String(cargada ? pagina.total : 0), etiqueta: "ordenes" }}
-                partes={partesDeOrdenes(valores)}
+                centro={{ valor: String(datos.total_estado), etiqueta: datos.total_estado === 1 ? "orden" : "ordenes" }}
+                partes={partesDeOrdenes(ordenes.map((o) => ({ id: o.id, codigo: o.codigo, valor: o.valor_total })))}
                 onElegir={(clave) => {
                   if (clave !== "otras") router.push(`/ordenes/${clave}`);
                 }}
@@ -470,11 +460,7 @@ function OrdenesCard({ filtro, clave }: { filtro: FiltroIndicador; clave: string
                   Buscar
                 </ClayButton>
               </form>
-              {!cargada ? (
-                <div className="mt-4">
-                  <CargandoOError datos={pagina} />
-                </div>
-              ) : ordenes.length === 0 ? (
+              {ordenes.length === 0 ? (
                 <p className="mt-4 text-sm text-(--sw-ink-soft)">No hay ordenes con ese estado y esa busqueda.</p>
               ) : (
                 <div className="mt-2">
@@ -482,7 +468,7 @@ function OrdenesCard({ filtro, clave }: { filtro: FiltroIndicador; clave: string
                     filas={ordenes.map((o) => ({
                       id: o.id,
                       codigo: o.codigo,
-                      secundario: elegido === "todas" ? `${o.cliente_nombre} · ${o.estado}` : o.cliente_nombre,
+                      secundario: elegido === "todas" ? `${o.cliente} · ${o.estado}` : o.cliente,
                       derecha: formatCOP(o.valor_total),
                       color: elegido === "todas" ? "" : colores.get(o.id),
                     }))}
@@ -492,7 +478,7 @@ function OrdenesCard({ filtro, clave }: { filtro: FiltroIndicador; clave: string
                   ) : (
                     restantes > 0 && (
                       <p className="mt-3 text-xs text-(--sw-ink-soft)">
-                        Se muestran {ordenes.length} de {pagina.total}. Usa el buscador para acotar.
+                        Se muestran {ordenes.length} de {datos.total_estado}. Usa el buscador para acotar.
                       </p>
                     )
                   )}

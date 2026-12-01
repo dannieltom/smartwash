@@ -1,5 +1,5 @@
 import base64
-from datetime import date, datetime, time, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -117,7 +117,7 @@ def ordenes_con_detalle():
     )
 
 
-PARAMETROS_DE_BUSQUEDA = (*PAGINACION, *FECHA, "estado", "desde", "hasta")
+PARAMETROS_DE_BUSQUEDA = (*PAGINACION, *FECHA, "estado")
 CAMPOS_DE_BUSQUEDA = ("codigo", "cliente__nombre_completo", "cliente__documento", "cliente__telefono")
 
 
@@ -144,18 +144,6 @@ class OrdenListCreateView(generics.ListCreateAPIView):
         if estado:
             ordenes = ordenes.filter(estado=estado)
         ordenes = filtrar_por_fecha(ordenes, params, "creado_en")
-        if params.get("desde") or params.get("hasta"):
-            # Rango de dias completos (ambos extremos incluidos) en hora de Bogota, para el dashboard.
-            try:
-                desde = date.fromisoformat(params.get("desde", ""))
-                hasta = date.fromisoformat(params.get("hasta", ""))
-            except ValueError:
-                raise serializers.ValidationError({"desde": "Usa desde y hasta con formato AAAA-MM-DD."})
-            local = timezone.get_current_timezone()
-            ordenes = ordenes.filter(
-                creado_en__gte=timezone.make_aware(datetime.combine(desde, time.min), local),
-                creado_en__lt=timezone.make_aware(datetime.combine(hasta + timedelta(days=1), time.min), local),
-            )
 
         pagado = Pago.objects.filter(orden=OuterRef("pk")).values("orden").annotate(s=Sum("monto")).values("s")
         ordenes = ordenes.annotate(
