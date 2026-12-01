@@ -221,21 +221,21 @@ function VentasCard({ datos }: { datos: Datos<Ventas> }) {
                   descripcion="Lo que entro por cada orden este dia"
                   sinLeyenda
                   centro={{
-                    valor: String(datos.por_orden.length),
-                    etiqueta: datos.por_orden.length === 1 ? "orden" : "ordenes",
+                    valor: String((datos.por_orden ?? []).length),
+                    etiqueta: (datos.por_orden ?? []).length === 1 ? "orden" : "ordenes",
                   }}
-                  partes={partesDeOrdenes(datos.por_orden)}
+                  partes={partesDeOrdenes(datos.por_orden ?? [])}
                   onElegir={(clave) => {
                     if (clave !== "otras") router.push(`/ordenes/${clave}`);
                   }}
                 />
                 <ListaDeOrdenes
-                  filas={datos.por_orden.map((o, i) => ({
+                  filas={(datos.por_orden ?? []).map((o, i) => ({
                     id: o.id,
                     codigo: o.codigo,
                     secundario: o.cliente,
                     derecha: formatCOP(o.valor),
-                    color: colorDeOrden(i, datos.por_orden.length),
+                    color: colorDeOrden(i, (datos.por_orden ?? []).length),
                   }))}
                 />
               </div>
