@@ -35,15 +35,6 @@ class VentasView(APIView):
         return Response(services.ventas(periodo_para_caja(request)))
 
 
-class OrdenesDelPeriodoView(APIView):
-    """Las ordenes recibidas en el periodo y el estado en que va cada una."""
-
-    permission_classes = [AdministradorORecepcionista]
-
-    def get(self, request):
-        return Response(services.ordenes_del_periodo(periodo_para_caja(request)))
-
-
 class ServiciosYPrendasView(APIView):
     permission_classes = [SoloAdministrador]
 
@@ -61,7 +52,7 @@ class ClientesFrecuentesView(APIView):
 
 
 class OrdenesPorEstadoView(APIView):
-    permission_classes = [SoloAdministrador]
+    permission_classes = [AdministradorORecepcionista]
 
     def get(self, request):
         return Response(services.ordenes_por_estado())

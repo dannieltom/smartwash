@@ -1308,7 +1308,15 @@ function consultaDeIndicador(filtro: FiltroIndicador): string {
 
 export type VentaDelDia = { fecha: string; total: string };
 /** Lo que entro por una orden en el dia consultado: un abono, el saldo o todo. */
-export type VentaDeOrden = { id: number; codigo: string; cliente: string; valor: string };
+export type VentaDeOrden = {
+  id: number;
+  codigo: string;
+  cliente: string;
+  documento?: string;
+  valor: string;
+  /** Por que entro ese valor: abono, saldo, pago completo, descuentos, metodo. */
+  concepto?: string;
+};
 export type Ventas = {
   periodo: Periodo;
   total: string;
@@ -1355,17 +1363,9 @@ export async function getOrdenesPorEstado(): Promise<Response> {
   return api("/indicadores/ordenes-por-estado");
 }
 
-export type OrdenDelPeriodo = { id: number; codigo: string; cliente: string; estado: EstadoOrden; valor: string };
-export type OrdenesDelPeriodo = {
-  periodo: Periodo;
-  total: number;
-  estados: { estado: EstadoOrden; cantidad: number }[];
-  ordenes: OrdenDelPeriodo[];
-  sin_datos: boolean;
-};
-
-export async function getOrdenesDelPeriodo(filtro: FiltroIndicador = {}): Promise<Response> {
-  return api(`/indicadores/ordenes-del-periodo${consultaDeIndicador(filtro)}`);
+/** Las ordenes (con filtro de estado y buscador) para el listado del dashboard. */
+export async function getOrdenesLista(estado: EstadoOrden | "", buscar: string, tamano: number): Promise<Response> {
+  return api(`/ordenes?${consultaDeLista({ estado, buscar }, 1, tamano)}`);
 }
 
 export type EstrellasIndicador = { estrellas: number; cantidad: number; porcentaje: number };

@@ -428,11 +428,11 @@ class OrdenesPorEstadoTests(IndicadoresBase):
         self.assertEqual(cuenta["Entregada"], 0)
         self.assertEqual(datos["total"], 3)
 
-    def test_solo_el_administrador(self):
-        for usuario in (self.recepcion, self.operario):
+    def test_lo_ven_el_administrador_y_la_recepcionista_pero_no_el_operario(self):
+        for usuario, esperado in ((self.admin, 200), (self.recepcion, 200), (self.operario, 403)):
             with self.subTest(rol=usuario.rol):
                 self.entrar(usuario)
-                self.assertEqual(self.client.get(self.RUTA).status_code, 403)
+                self.assertEqual(self.client.get(self.RUTA).status_code, esperado)
 
 
 class FidelizacionIndicadoresTests(IndicadoresBase):
@@ -571,47 +571,38 @@ class VentaPorOrdenTests(IndicadoresBase):
         self.assertEqual([f["valor"] for f in datos["por_orden"]], ["4500.00"])
         self.assertEqual(datos["total"], "4500.00")
 
+    def test_cada_orden_dice_por_que_entro_ese_valor(self):
+        abonada = self.orden()
+        self.pagar(abonada, "1000", hace=3)
+        self.pagar(abonada, "500")
+        total = self.orden()
+        self.pagar(total, "6000")
+        Orden.objects.filter(pk=abonada.pk).update(valor_total=Decimal("1500"))
+        Orden.objects.filter(pk=total.pk).update(valor_total=Decimal("6000"), descuento_puntos=Decimal("800"))
+        parcial = self.orden()
+        Orden.objects.filter(pk=parcial.pk).update(valor_total=Decimal("500"))
+        self.pagar(parcial, "100")
+
+        conceptos = {f["codigo"]: f["concepto"] for f in self.client.get(self.RUTA).json()["por_orden"]}
+
+        self.assertEqual(conceptos[abonada.codigo], "Saldo · efectivo")
+        self.assertEqual(conceptos[total.codigo], "Pago completo · descuento por puntos · efectivo")
+        self.assertEqual(conceptos[parcial.codigo], "Abono · efectivo")
+
+    def test_la_devolucion_se_marca_como_tal_y_trae_el_documento(self):
+        orden = self.orden()
+        self.pagar(orden, "1000", hace=2)
+        self.devolver(orden, "$1500 devueltos al cliente")
+
+        fila = self.client.get(self.RUTA).json()["por_orden"][0]
+
+        self.assertEqual(fila["concepto"], "Devolucion")
+        self.assertEqual(fila["valor"], "-1500.00")
+        self.assertTrue(fila["documento"])
+
     def test_el_mes_no_trae_el_detalle_por_orden(self):
         self.pagar(self.orden(), "6000")
 
         datos = self.client.get(self.RUTA, {"mes": self.hoy.strftime("%Y-%m")}).json()
 
         self.assertEqual(datos["por_orden"], [])
-
-
-class OrdenesDelPeriodoTests(IndicadoresBase):
-    RUTA = "/api/indicadores/ordenes-del-periodo"
-
-    def test_cuenta_las_ordenes_recibidas_ese_dia_por_estado(self):
-        self.orden(estado=Orden.Estado.RECIBIDA)
-        self.orden(estado=Orden.Estado.EN_PROCESO)
-        self.orden(estado=Orden.Estado.EN_PROCESO)
-        self.orden(estado=Orden.Estado.ENTREGADA, creada_hace=1)
-        self.entrar(self.recepcion)
-
-        datos = self.client.get(self.RUTA).json()
-
-        cantidades = {e["estado"]: e["cantidad"] for e in datos["estados"]}
-        self.assertEqual(datos["total"], 3)
-        self.assertEqual(
-            (cantidades["Recibida"], cantidades["En proceso"], cantidades["Entregada"]), (1, 2, 0)
-        )
-        self.assertEqual(len(datos["estados"]), len(Orden.Estado.values))
-        self.assertEqual({o["estado"] for o in datos["ordenes"]}, {"Recibida", "En proceso"})
-
-    def test_sin_ordenes_responde_vacio_y_sin_datos(self):
-        self.entrar(self.admin)
-
-        datos = self.client.get(self.RUTA).json()
-
-        self.assertTrue(datos["sin_datos"])
-        self.assertEqual(datos["total"], 0)
-
-    def test_el_rango_es_del_administrador_y_el_operario_no_accede(self):
-        rango = {"desde": self.dia(2).isoformat(), "hasta": self.hoy.isoformat()}
-        self.entrar(self.recepcion)
-        self.assertEqual(self.client.get(self.RUTA, rango).status_code, 403)
-        self.entrar(self.admin)
-        self.assertEqual(self.client.get(self.RUTA, rango).status_code, 200)
-        self.entrar(self.operario)
-        self.assertEqual(self.client.get(self.RUTA).status_code, 403)

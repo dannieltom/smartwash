@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import {
   getCalificacionesIndicador,
@@ -11,7 +11,7 @@ import {
   getClientesInactivos,
   getIndicadoresFidelizacion,
   getOrdenesDeEstado,
-  getOrdenesDelPeriodo,
+  getOrdenesLista,
   getOrdenesPorEstado,
   getPromocionesDelDashboard,
   getServiciosYPrendas,
@@ -24,13 +24,13 @@ import {
   type FiltroIndicador,
   type IndicadoresFidelizacion,
   type Orden,
-  type OrdenesDelPeriodo,
   type OrdenesPorEstado,
   type Pagina,
   type Promocion,
   type Rol,
   type ServiciosYPrendas,
   type Ventas,
+  type VentaDeOrden,
 } from "@/lib/api";
 import { formatCOP, formatFecha } from "@/lib/format";
 import { ClayButton, ClayCard, ClayField, ClayInput } from "../components/ui/clay";
@@ -90,23 +90,30 @@ function aPartes(items: { id: number; nombre: string; cantidad: number; valor: s
   return partes;
 }
 
-function colorDeOrden(posicion: number, cantidad: number) {
-  return cantidad > MAX_PARTES_DE_DONA && posicion >= MAX_PARTES_DE_DONA - 1
-    ? "var(--sw-ink-soft)"
-    : `var(--sw-viz-${posicion + 1})`;
-}
-
 type OrdenConValor = { id: number; codigo: string; valor: string };
+
+/** Cada orden con valor positivo recibe su porcion en la dona, en el mismo orden; las que pasan del
+ * tope se juntan en gris y las que no suman (una devolucion) quedan sin color. */
+function coloresDeOrdenes(ordenes: OrdenConValor[]): Map<number, string> {
+  const colores = new Map<number, string>();
+  const positivas = ordenes.filter((o) => Number(o.valor) > 0);
+  positivas.forEach((o, i) => {
+    const sobra = positivas.length > MAX_PARTES_DE_DONA && i >= MAX_PARTES_DE_DONA - 1;
+    colores.set(o.id, sobra ? "var(--sw-ink-soft)" : `var(--sw-viz-${i + 1})`);
+  });
+  return colores;
+}
 
 function partesDeOrdenes(ordenes: OrdenConValor[]): Parte[] {
   const conValor = ordenes.filter((o) => Number(o.valor) > 0);
   const principales = conValor.length > MAX_PARTES_DE_DONA ? conValor.slice(0, MAX_PARTES_DE_DONA - 1) : conValor;
-  const partes: Parte[] = principales.map((o, i) => ({
+  const colores = coloresDeOrdenes(ordenes);
+  const partes: Parte[] = principales.map((o) => ({
     clave: String(o.id),
     etiqueta: o.codigo,
     valor: Number(o.valor),
     detalle: formatCOP(o.valor),
-    color: `var(--sw-viz-${i + 1})`,
+    color: colores.get(o.id) ?? "var(--sw-ink-soft)",
   }));
   const resto = conValor.slice(principales.length);
   if (resto.length > 0) {
@@ -122,7 +129,7 @@ function partesDeOrdenes(ordenes: OrdenConValor[]): Parte[] {
   return partes;
 }
 
-type FilaOrden = { id: number; codigo: string; secundario: string; derecha: string; color?: string };
+type FilaOrden = { id: number; codigo: string; secundario: string; concepto?: string; derecha: string; color?: string };
 
 function ListaDeOrdenes({ filas }: { filas: FilaOrden[] }) {
   return (
@@ -134,12 +141,19 @@ function ListaDeOrdenes({ filas }: { filas: FilaOrden[] }) {
             className="flex items-center justify-between gap-4 rounded-md px-1 py-2 hover:bg-(--sw-guias)"
           >
             <span className="flex min-w-0 items-center gap-3">
-              {fila.color && (
-                <span className="size-3 shrink-0 rounded-sm" style={{ background: fila.color }} aria-hidden />
+              {fila.color !== "" && (
+                <span
+                  className={`size-3 shrink-0 rounded-sm ${fila.color ? "" : "border border-(--sw-hairline)"}`}
+                  style={fila.color ? { background: fila.color } : undefined}
+                  aria-hidden
+                />
               )}
               <span className="min-w-0">
                 <span className="block truncate font-semibold text-(--sw-ink) underline">{fila.codigo}</span>
                 <span className="block truncate text-xs text-(--sw-ink-soft)">{fila.secundario}</span>
+                {fila.concepto && (
+                  <span className="block truncate text-xs font-semibold text-(--sw-ink-soft)">{fila.concepto}</span>
+                )}
               </span>
             </span>
             <span className="shrink-0 font-semibold text-(--sw-ink) tabular-nums">{fila.derecha}</span>
@@ -147,6 +161,89 @@ function ListaDeOrdenes({ filas }: { filas: FilaOrden[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+const PRIMERAS = 5;
+const POR_VEZ = 20;
+
+function coincide(texto: string, buscado: string) {
+  const palabras = buscado.toLowerCase().split(/\s+/).filter(Boolean);
+  const base = texto.toLowerCase();
+  return palabras.every((palabra) => base.includes(palabra));
+}
+
+function VerMas({ restantes, onClick }: { restantes: number; onClick: () => void }) {
+  if (restantes <= 0) return null;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="mt-3 cursor-pointer text-sm font-semibold text-(--sw-ink) underline outline-none focus-visible:ring-2 focus-visible:ring-(--sw-viz-1)"
+    >
+      Ver mas ({restantes} mas)
+    </button>
+  );
+}
+
+function VentaPorOrden({ ordenes }: { ordenes: VentaDeOrden[] }) {
+  const router = useRouter();
+  const [buscar, setBuscar] = useState("");
+  const [visibles, setVisibles] = useState(PRIMERAS);
+  const colores = coloresDeOrdenes(ordenes);
+  const filtradas = ordenes.filter((o) => coincide(`${o.codigo} ${o.cliente} ${o.documento ?? ""}`, buscar));
+
+  return (
+    <>
+      <div className="mt-5 grid grid-cols-1 items-start gap-8 md:grid-cols-[auto_1fr]">
+        <Dona
+          descripcion="Lo que entro por cada orden este dia"
+          sinLeyenda
+          centro={{ valor: String(ordenes.length), etiqueta: ordenes.length === 1 ? "orden" : "ordenes" }}
+          partes={partesDeOrdenes(ordenes)}
+          onElegir={(clave) => {
+            if (clave !== "otras") router.push(`/ordenes/${clave}`);
+          }}
+        />
+        <div>
+          <div className="max-w-md">
+            <ClayInput
+              type="search"
+              value={buscar}
+              placeholder="Buscar por nombre, cedula o numero de orden"
+              aria-label="Buscar por nombre, cedula o numero de orden"
+              onChange={(e) => {
+                setBuscar(e.target.value);
+                setVisibles(PRIMERAS);
+              }}
+            />
+          </div>
+          {filtradas.length === 0 ? (
+            <p className="mt-4 text-sm text-(--sw-ink-soft)">Ninguna orden coincide con la busqueda.</p>
+          ) : (
+            <div className="mt-2">
+              <ListaDeOrdenes
+                filas={filtradas.slice(0, visibles).map((o) => ({
+                  id: o.id,
+                  codigo: o.codigo,
+                  secundario: o.cliente,
+                  concepto: o.concepto,
+                  derecha: formatCOP(o.valor),
+                  color: colores.get(o.id),
+                }))}
+              />
+              <VerMas
+                restantes={filtradas.length - visibles}
+                onClick={() => setVisibles((actual) => actual + POR_VEZ)}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+      <p className="mt-4 text-xs text-(--sw-ink-soft)">
+        Cada orden muestra lo que entro a caja este dia y por que. Sumadas dan la venta total del dia.
+      </p>
+    </>
   );
 }
 
@@ -203,7 +300,6 @@ function Tarjeta({ titulo, datos, children }: { titulo: string; datos: Datos<unk
 }
 
 function VentasCard({ datos }: { datos: Datos<Ventas> }) {
-  const router = useRouter();
   return (
     <Tarjeta
       titulo={typeof datos === "object" && datos?.periodo.tipo === "dia" ? "Venta total del dia" : "Ventas"}
@@ -215,35 +311,7 @@ function VentasCard({ datos }: { datos: Datos<Ventas> }) {
           {datos.sin_datos ? (
             <p className="mt-2 text-sm text-(--sw-ink-soft)">No hay ventas registradas en este periodo.</p>
           ) : datos.periodo.tipo === "dia" ? (
-            <>
-              <div className="mt-5 grid grid-cols-1 items-start gap-8 md:grid-cols-[auto_1fr]">
-                <Dona
-                  descripcion="Lo que entro por cada orden este dia"
-                  sinLeyenda
-                  centro={{
-                    valor: String((datos.por_orden ?? []).length),
-                    etiqueta: (datos.por_orden ?? []).length === 1 ? "orden" : "ordenes",
-                  }}
-                  partes={partesDeOrdenes(datos.por_orden ?? [])}
-                  onElegir={(clave) => {
-                    if (clave !== "otras") router.push(`/ordenes/${clave}`);
-                  }}
-                />
-                <ListaDeOrdenes
-                  filas={(datos.por_orden ?? []).map((o, i) => ({
-                    id: o.id,
-                    codigo: o.codigo,
-                    secundario: o.cliente,
-                    derecha: formatCOP(o.valor),
-                    color: colorDeOrden(i, (datos.por_orden ?? []).length),
-                  }))}
-                />
-              </div>
-              <p className="mt-4 text-xs text-(--sw-ink-soft)">
-                Cada orden muestra lo que entro a caja este dia: un abono, el saldo o el pago completo. Sumadas dan la
-                venta total del dia.
-              </p>
-            </>
+            <VentaPorOrden ordenes={datos.por_orden ?? []} />
           ) : (
             <>
               <div className="mt-4">
@@ -295,78 +363,141 @@ function ChipDeEstado({ activo, onClick, children }: { activo: boolean; onClick:
   );
 }
 
-function OrdenesCard({ datos }: { datos: Datos<OrdenesDelPeriodo> }) {
+function OrdenesCard() {
   const router = useRouter();
   const [elegido, setElegido] = useState<EstadoOrden | "todas">("todas");
-  const cargada = typeof datos === "object" && datos !== null;
-  const ordenes = cargada
-    ? elegido === "todas"
-      ? datos.ordenes
-      : datos.ordenes.filter((o) => o.estado === elegido)
-    : [];
+  const [escrito, setEscrito] = useState("");
+  const [buscado, setBuscado] = useState("");
+  const [limite, setLimite] = useState(PRIMERAS);
+  const [conteo, setConteo] = useState<Datos<OrdenesPorEstado>>("cargando");
+  const [pagina, setPagina] = useState<Datos<Pagina<Orden>>>("cargando");
+
+  useEffect(() => {
+    let cancelado = false;
+    leer<OrdenesPorEstado>(getOrdenesPorEstado()).then((datos) => {
+      if (!cancelado) setConteo(datos);
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelado = false;
+    leer<Pagina<Orden>>(getOrdenesLista(elegido === "todas" ? "" : elegido, buscado, limite)).then((datos) => {
+      if (!cancelado) setPagina(datos);
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [elegido, buscado, limite]);
+
+  function elegir(estado: EstadoOrden | "todas") {
+    setElegido(estado);
+    setLimite(PRIMERAS);
+  }
+
+  const cargada = typeof pagina === "object" && pagina !== null;
+  const ordenes = cargada ? pagina.resultados : [];
+  const valores = ordenes.map((o) => ({ id: o.id, codigo: o.codigo, valor: o.valor_total }));
+  const colores = coloresDeOrdenes(valores);
+  const restantes = cargada ? pagina.total - ordenes.length : 0;
 
   return (
-    <Tarjeta titulo="Ordenes" datos={datos}>
-      {cargada &&
-        (datos.sin_datos ? (
-          <p className="mt-3 text-sm text-(--sw-ink-soft)">No se recibieron ordenes este dia.</p>
-        ) : (
-          <>
-            <p className="mt-1 text-xs text-(--sw-ink-soft)">
-              Las ordenes recibidas este dia y en que estado va cada una. Elige un estado para verlas.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Clasificar por estado">
-              <ChipDeEstado activo={elegido === "todas"} onClick={() => setElegido("todas")}>
-                Todas · {datos.total}
+    <Tarjeta titulo="Ordenes" datos={conteo}>
+      {typeof conteo === "object" && conteo !== null && (
+        <>
+          <p className="mt-1 text-xs text-(--sw-ink-soft)">
+            Todas las ordenes segun su estado actual. Clasificalas por estado, busca una o toca una para abrirla.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Clasificar por estado">
+            <ChipDeEstado activo={elegido === "todas"} onClick={() => elegir("todas")}>
+              Todas · {conteo.total}
+            </ChipDeEstado>
+            {conteo.estados.map((e) => (
+              <ChipDeEstado key={e.estado} activo={elegido === e.estado} onClick={() => elegir(e.estado)}>
+                {e.estado} · {e.ordenes}
               </ChipDeEstado>
-              {datos.estados.map((e) => (
-                <ChipDeEstado key={e.estado} activo={elegido === e.estado} onClick={() => setElegido(e.estado)}>
-                  {e.estado} · {e.cantidad}
-                </ChipDeEstado>
-              ))}
-            </div>
-            {ordenes.length === 0 ? (
-              <p className="mt-5 text-sm text-(--sw-ink-soft)">No hay ordenes en este estado.</p>
-            ) : (
-              <div className="mt-5 grid grid-cols-1 items-start gap-8 md:grid-cols-[auto_1fr]">
-                {elegido === "todas" ? (
-                  <Dona
-                    descripcion="Ordenes del dia por estado"
-                    centro={{ valor: String(datos.total), etiqueta: datos.total === 1 ? "orden" : "ordenes" }}
-                    partes={datos.estados
-                      .filter((e) => e.cantidad > 0)
-                      .map((e, i) => ({
-                        clave: e.estado,
-                        etiqueta: e.estado,
-                        valor: e.cantidad,
-                        color: `var(--sw-viz-${(i % MAX_PARTES_DE_DONA) + 1})`,
-                      }))}
-                    onElegir={(clave) => setElegido(clave as EstadoOrden)}
-                  />
-                ) : (
-                  <Dona
-                    descripcion={`Valor de cada orden en estado ${elegido}`}
-                    sinLeyenda
-                    centro={{ valor: String(ordenes.length), etiqueta: ordenes.length === 1 ? "orden" : "ordenes" }}
-                    partes={partesDeOrdenes(ordenes)}
-                    onElegir={(clave) => {
-                      if (clave !== "otras") router.push(`/ordenes/${clave}`);
-                    }}
-                  />
-                )}
-                <ListaDeOrdenes
-                  filas={ordenes.map((o, i) => ({
-                    id: o.id,
-                    codigo: o.codigo,
-                    secundario: elegido === "todas" ? `${o.cliente} · ${o.estado}` : o.cliente,
-                    derecha: formatCOP(o.valor),
-                    color: elegido === "todas" ? undefined : colorDeOrden(i, ordenes.length),
+            ))}
+          </div>
+          <div className="mt-5 grid grid-cols-1 items-start gap-8 md:grid-cols-[auto_1fr]">
+            {elegido === "todas" ? (
+              <Dona
+                descripcion="Ordenes por estado"
+                centro={{ valor: String(conteo.total), etiqueta: conteo.total === 1 ? "orden" : "ordenes" }}
+                partes={conteo.estados
+                  .filter((e) => e.ordenes > 0)
+                  .map((e, i) => ({
+                    clave: e.estado,
+                    etiqueta: e.estado,
+                    valor: e.ordenes,
+                    color: `var(--sw-viz-${(i % MAX_PARTES_DE_DONA) + 1})`,
                   }))}
-                />
-              </div>
+                onElegir={(clave) => elegir(clave as EstadoOrden)}
+              />
+            ) : (
+              <Dona
+                descripcion={`Valor de las ordenes en estado ${elegido}`}
+                sinLeyenda
+                centro={{ valor: String(cargada ? pagina.total : 0), etiqueta: "ordenes" }}
+                partes={partesDeOrdenes(valores)}
+                onElegir={(clave) => {
+                  if (clave !== "otras") router.push(`/ordenes/${clave}`);
+                }}
+              />
             )}
-          </>
-        ))}
+            <div>
+              <form
+                className="flex max-w-md gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setBuscado(escrito.trim());
+                  setLimite(PRIMERAS);
+                }}
+              >
+                <ClayInput
+                  type="search"
+                  value={escrito}
+                  placeholder="Buscar por nombre, cedula o numero de orden"
+                  aria-label="Buscar ordenes por nombre, cedula o numero de orden"
+                  onChange={(e) => setEscrito(e.target.value)}
+                />
+                <ClayButton type="submit" variant="secundario">
+                  Buscar
+                </ClayButton>
+              </form>
+              {!cargada ? (
+                <div className="mt-4">
+                  <CargandoOError datos={pagina} />
+                </div>
+              ) : ordenes.length === 0 ? (
+                <p className="mt-4 text-sm text-(--sw-ink-soft)">No hay ordenes con ese estado y esa busqueda.</p>
+              ) : (
+                <div className="mt-2">
+                  <ListaDeOrdenes
+                    filas={ordenes.map((o) => ({
+                      id: o.id,
+                      codigo: o.codigo,
+                      secundario: elegido === "todas" ? `${o.cliente_nombre} · ${o.estado}` : o.cliente_nombre,
+                      derecha: formatCOP(o.valor_total),
+                      color: elegido === "todas" ? "" : colores.get(o.id),
+                    }))}
+                  />
+                  {limite < 100 ? (
+                    <VerMas restantes={restantes} onClick={() => setLimite((actual) => actual + POR_VEZ)} />
+                  ) : (
+                    restantes > 0 && (
+                      <p className="mt-3 text-xs text-(--sw-ink-soft)">
+                        Se muestran {ordenes.length} de {pagina.total}. Usa el buscador para acotar.
+                      </p>
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </Tarjeta>
   );
 }
@@ -630,9 +761,6 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
     esAdministrador ? leer(getOrdenesPorEstado()) : Promise.resolve("cargando"),
   );
 
-  const ordenesDelDia = useCargaPorClave<OrdenesDelPeriodo>(modo === "dia" ? claveFiltro : "", () =>
-    modo === "dia" ? leer(getOrdenesDelPeriodo(filtro)) : Promise.resolve("cargando"),
-  );
   const ordenesDelEstado = useCargaPorClave<Pagina<Orden>>(estadoElegido ? `estado:${estadoElegido}` : "", () =>
     estadoElegido ? leer(getOrdenesDeEstado(estadoElegido)) : Promise.resolve(null),
   );
@@ -742,7 +870,7 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
 
       <VentasCard datos={ventas} />
 
-      {modo === "dia" && <OrdenesCard datos={ordenesDelDia} />}
+      <OrdenesCard />
 
       {esAdministrador && (
         <>
