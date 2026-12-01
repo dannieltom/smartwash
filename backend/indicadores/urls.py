@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    CalificacionesView,
     ClientesFrecuentesView,
     FidelizacionView,
     OrdenesPorEstadoView,
@@ -25,5 +26,6 @@ urlpatterns = [
         OrdenesPorEstadoView.as_view(),
         name="indicadores-ordenes-por-estado",
     ),
+    path("indicadores/calificaciones", CalificacionesView.as_view(), name="indicadores-calificaciones"),
     path("indicadores/fidelizacion", FidelizacionView.as_view(), name="indicadores-fidelizacion"),
 ]

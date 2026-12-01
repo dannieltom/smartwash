@@ -60,3 +60,10 @@ class FidelizacionView(APIView):
     def get(self, request):
         hoy = timezone.localdate()
         return Response(services.fidelizacion(periodo_de(request.query_params, hoy), hoy))
+
+
+class CalificacionesView(APIView):
+    permission_classes = [SoloAdministrador]
+
+    def get(self, request):
+        return Response(services.calificaciones(periodo_de(request.query_params)))

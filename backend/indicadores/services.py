@@ -1,7 +1,7 @@
 import re
 from decimal import Decimal
 
-from django.db.models import Count, Sum
+from django.db.models import Avg, Count, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
@@ -10,6 +10,7 @@ from fidelizacion.models import BeneficioInactividad, Promocion, ReglaInactivida
 from fidelizacion.services import clientes_inactivos
 from ordenes.models import HistorialOrden, Orden, OrdenServicio, Prenda
 from pagos.models import Pago
+from satisfaccion.models import Calificacion
 
 CERO = Decimal("0")
 DEVUELTO = re.compile(r"^\$(\d+(?:\.\d+)?)")
@@ -176,4 +177,26 @@ def fidelizacion(periodo, hoy):
         "clientes_inactivos": len(clientes_inactivos(min(periodos_activos), hoy))
         if periodos_activos
         else None,
+    }
+
+
+def calificaciones(periodo):
+    """Cuantos clientes dieron cada cantidad de estrellas en el periodo, de 1 a 5."""
+    del_periodo = Calificacion.objects.filter(creada_en__gte=periodo.inicio, creada_en__lt=periodo.fin)
+    por_estrellas = dict(del_periodo.values_list("estrellas").annotate(cantidad=Count("id")))
+    total = sum(por_estrellas.values())
+    promedio = del_periodo.aggregate(promedio=Avg("estrellas"))["promedio"]
+    return {
+        "periodo": periodo.como_dict(),
+        "total": total,
+        "promedio": None if promedio is None else round(promedio, 1),
+        "estrellas": [
+            {
+                "estrellas": n,
+                "cantidad": por_estrellas.get(n, 0),
+                "porcentaje": round(por_estrellas.get(n, 0) * 100 / total, 1) if total else 0,
+            }
+            for n in range(1, 6)
+        ],
+        "sin_datos": total == 0,
     }

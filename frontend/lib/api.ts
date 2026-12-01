@@ -1346,6 +1346,34 @@ export async function getOrdenesPorEstado(): Promise<Response> {
   return api("/indicadores/ordenes-por-estado");
 }
 
+export type EstrellasIndicador = { estrellas: number; cantidad: number; porcentaje: number };
+export type CalificacionesIndicador = {
+  periodo: Periodo;
+  total: number;
+  promedio: number | null;
+  estrellas: EstrellasIndicador[];
+  sin_datos: boolean;
+};
+
+export async function getCalificacionesIndicador(filtro: FiltroIndicador = {}): Promise<Response> {
+  return api(`/indicadores/calificaciones${consultaDeIndicador(filtro)}`);
+}
+
+/** Las listas de detalle del dashboard: hasta TOPE_DETALLE filas, y el total para saber si faltan. */
+export const TOPE_DETALLE = 50;
+
+export async function getOrdenesDeEstado(estado: EstadoOrden): Promise<Response> {
+  return api(`/ordenes?${consultaDeLista({ estado }, 1, TOPE_DETALLE)}`);
+}
+
+export async function getClientesDeClasificacion(clasificacion: Cliente["clasificacion"]): Promise<Response> {
+  return api(`/clientes?${consultaDeLista({ clasificacion }, 1, TOPE_DETALLE)}`);
+}
+
+export async function getPromocionesDelDashboard(): Promise<Response> {
+  return api("/fidelizacion/promociones");
+}
+
 export type ClientesPorClasificacion = { clasificacion: Cliente["clasificacion"]; clientes: number };
 export type IndicadoresFidelizacion = {
   periodo: Periodo;

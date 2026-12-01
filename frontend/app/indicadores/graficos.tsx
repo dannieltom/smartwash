@@ -9,14 +9,10 @@ export type Barra = {
   valor: number;
   detalle: string;
   href?: string;
+  corta?: string;
 };
 
-export type Parte = {
-  clave: string;
-  etiqueta: string;
-  valor: number;
-  color: string;
-};
+export type Parte = { clave: string; etiqueta: string; valor: number; color: string; detalle?: string };
 
 type Punta = {
   x: number;
@@ -102,44 +98,40 @@ export function BarrasVerticales({
   const montado = useMontado();
   const { contenedor, punta, desde, quitar } = usePunta();
   const maximo = Math.max(...datos.map((d) => d.valor), 1);
-  const ultimo = datos.length - 1;
 
   return (
     <figure className="m-0">
       <div ref={contenedor} className="relative" role="group" aria-label={descripcion}>
-        <div className="flex items-stretch gap-3">
-          <div className="flex h-44 flex-col justify-between pb-px text-[11px] text-(--sw-ink-soft) tabular-nums">
+        <div className="flex gap-3">
+          <div className="flex h-44 shrink-0 flex-col justify-between pb-px text-[11px] text-(--sw-ink-soft) tabular-nums">
             <span>{formatoEje(maximo)}</span>
             <span>0</span>
           </div>
-          <div className="flex h-44 flex-1 items-end justify-around gap-0.5 border-b border-(--sw-hairline)">
+          <div className="flex flex-1 justify-around gap-0.5">
             {datos.map((d) => (
               <div
                 key={d.clave}
                 tabIndex={0}
                 aria-label={`${d.etiqueta}: ${d.detalle}`}
-                className="group flex h-full max-w-8 min-w-0.5 flex-1 items-end justify-center outline-none"
+                className="group flex max-w-8 min-w-0.5 flex-1 flex-col items-center outline-none"
                 onPointerMove={(e) => desde(e, d.etiqueta, d.detalle)}
                 onPointerLeave={quitar}
                 onFocus={(e) => desde(e, d.etiqueta, d.detalle)}
                 onBlur={quitar}
               >
-                <div
-                  className="w-full max-w-6 rounded-t-[4px] bg-(--sw-viz-1) transition-[height,filter] duration-700 ease-out group-hover:brightness-125 group-focus-visible:brightness-125 motion-reduce:transition-none"
-                  style={{
-                    height: montado ? `${Math.max((d.valor / maximo) * 100, d.valor > 0 ? 2 : 0)}%` : "0%",
-                  }}
-                />
+                <div className="flex h-44 w-full items-end justify-center border-b border-(--sw-hairline)">
+                  <div
+                    className="w-full max-w-6 rounded-t-[4px] bg-(--sw-viz-1) transition-[height,filter] duration-700 ease-out group-hover:brightness-125 group-focus-visible:brightness-125 motion-reduce:transition-none"
+                    style={{
+                      height: montado ? `${Math.max((d.valor / maximo) * 100, d.valor > 0 ? 2 : 0)}%` : "0%",
+                    }}
+                  />
+                </div>
+                <span className="mt-1 h-4 text-[10px] whitespace-nowrap text-(--sw-ink-soft)">{d.corta ?? ""}</span>
               </div>
             ))}
           </div>
         </div>
-        {datos.length > 1 && (
-          <div className="mt-1 flex justify-between pl-12 text-[11px] text-(--sw-ink-soft)">
-            <span>{datos[0].etiqueta}</span>
-            <span>{datos[ultimo].etiqueta}</span>
-          </div>
-        )}
         <Globo punta={punta} />
       </div>
     </figure>
@@ -151,11 +143,17 @@ export function BarrasHorizontales({
   descripcion,
   color = "var(--sw-viz-1)",
   nombre,
+  numerar = false,
+  elegida = null,
+  onElegir,
 }: {
   datos: Barra[];
   descripcion: string;
   color?: string;
   nombre?: (barra: Barra) => ReactNode;
+  numerar?: boolean;
+  elegida?: string | null;
+  onElegir?: (clave: string) => void;
 }) {
   const montado = useMontado();
   const { contenedor, punta, desde, quitar } = usePunta();
@@ -163,33 +161,61 @@ export function BarrasHorizontales({
 
   return (
     <div ref={contenedor} className="relative" role="group" aria-label={descripcion}>
-      <ul className="m-0 flex list-none flex-col gap-3 p-0">
-        {datos.map((d) => (
-          <li
-            key={d.clave}
-            tabIndex={0}
-            aria-label={`${d.etiqueta}: ${d.detalle}`}
-            className="group outline-none"
-            onPointerMove={(e) => desde(e, d.etiqueta, d.detalle)}
-            onPointerLeave={quitar}
-            onFocus={(e) => desde(e, d.etiqueta, d.detalle)}
-            onBlur={quitar}
-          >
-            <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="min-w-0 truncate text-(--sw-ink)">{nombre ? nombre(d) : d.etiqueta}</span>
-              <span className="shrink-0 font-semibold text-(--sw-ink) tabular-nums">{d.detalle}</span>
-            </div>
-            <div className="mt-1 h-2 rounded-full bg-(--sw-hairline)">
-              <div
-                className="h-2 rounded-full transition-[width,filter] duration-700 ease-out group-hover:brightness-125 group-focus-visible:brightness-125 motion-reduce:transition-none"
-                style={{
-                  width: montado ? `${Math.max((d.valor / maximo) * 100, d.valor > 0 ? 2 : 0)}%` : "0%",
-                  background: color,
-                }}
-              />
-            </div>
-          </li>
-        ))}
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {datos.map((d, i) => {
+          const contenido = (
+            <>
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="flex min-w-0 items-baseline gap-2 text-(--sw-ink)">
+                  {numerar && (
+                    <span className="w-5 shrink-0 text-right font-bold text-(--sw-ink-soft) tabular-nums">
+                      {i + 1}.
+                    </span>
+                  )}
+                  <span className="truncate">{nombre ? nombre(d) : d.etiqueta}</span>
+                </span>
+                <span className="shrink-0 font-semibold text-(--sw-ink) tabular-nums">{d.detalle}</span>
+              </div>
+              <div className="mt-1 h-2 rounded-full bg-(--sw-hairline)">
+                <div
+                  className="h-2 rounded-full transition-[width,filter] duration-700 ease-out group-hover:brightness-125 group-focus-visible:brightness-125 motion-reduce:transition-none"
+                  style={{
+                    width: montado ? `${Math.max((d.valor / maximo) * 100, d.valor > 0 ? 2 : 0)}%` : "0%",
+                    background: color,
+                  }}
+                />
+              </div>
+            </>
+          );
+          const comun = {
+            "aria-label": `${d.etiqueta}: ${d.detalle}`,
+            onPointerMove: (e: PointerEvent) => desde(e, d.etiqueta, d.detalle),
+            onPointerLeave: quitar,
+            onFocus: (e: FocusEvent) => desde(e, d.etiqueta, d.detalle),
+            onBlur: quitar,
+          };
+          return (
+            <li key={d.clave}>
+              {onElegir ? (
+                <button
+                  type="button"
+                  {...comun}
+                  aria-pressed={elegida === d.clave}
+                  onClick={() => onElegir(d.clave)}
+                  className={`group block w-full cursor-pointer rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-(--sw-viz-1) ${
+                    elegida === d.clave ? "bg-(--sw-guias) ring-1 ring-(--sw-hairline)" : "hover:bg-(--sw-guias)"
+                  }`}
+                >
+                  {contenido}
+                </button>
+              ) : (
+                <div {...comun} tabIndex={0} className="group block rounded-lg px-2 py-1.5 outline-none">
+                  {contenido}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <Globo punta={punta} />
     </div>
@@ -213,15 +239,20 @@ export function Dona({
   partes,
   descripcion,
   centro,
+  elegida = null,
+  onElegir,
 }: {
   partes: Parte[];
   descripcion: string;
   centro: { valor: string; etiqueta: string };
+  elegida?: string | null;
+  onElegir?: (clave: string) => void;
 }) {
   const montado = useMontado();
   const { contenedor, punta, desde, quitar } = usePunta();
   const total = partes.reduce((suma, p) => suma + p.valor, 0);
   const visibles = partes.filter((p) => p.valor > 0);
+  const porcentajeDe = (valor: number) => (total > 0 ? Math.round((valor / total) * 100) : 0);
 
   return (
     <div className="flex flex-wrap items-center gap-6">
@@ -232,8 +263,8 @@ export function Dona({
             const largo = (p.valor / total) * CIRCUNFERENCIA;
             const inicio =
               (visibles.slice(0, i).reduce((suma, anterior) => suma + anterior.valor, 0) / total) * CIRCUNFERENCIA;
-            const porcentaje = Math.round((p.valor / total) * 100);
             const dibujado = montado ? Math.max(largo - (visibles.length > 1 ? HUECO : 0), 0.5) : 0;
+            const texto = p.detalle ?? `${p.valor} · ${porcentajeDe(p.valor)}%`;
             return (
               <circle
                 key={p.clave}
@@ -242,15 +273,18 @@ export function Dona({
                 r={RADIO}
                 fill="none"
                 stroke={p.color}
-                strokeWidth="10"
+                strokeWidth={elegida === p.clave ? 13 : 10}
                 strokeDasharray={`${dibujado} ${CIRCUNFERENCIA}`}
                 strokeDashoffset={-inicio}
                 tabIndex={0}
-                aria-label={`${p.etiqueta}: ${p.valor} (${porcentaje}%)`}
-                className="cursor-default transition-[stroke-dasharray,filter] duration-1000 ease-out outline-none hover:brightness-125 focus-visible:brightness-125 motion-reduce:transition-none"
-                onPointerMove={(e) => desde(e, p.etiqueta, `${p.valor} · ${porcentaje}%`)}
+                aria-label={`${p.etiqueta}: ${texto}`}
+                className={`transition-[stroke-dasharray,stroke-width,filter] duration-1000 ease-out outline-none hover:brightness-125 focus-visible:brightness-125 motion-reduce:transition-none ${
+                  onElegir ? "cursor-pointer" : "cursor-default"
+                }`}
+                onClick={onElegir ? () => onElegir(p.clave) : undefined}
+                onPointerMove={(e) => desde(e, p.etiqueta, texto)}
                 onPointerLeave={quitar}
-                onFocus={(e) => desde(e, p.etiqueta, `${p.valor} · ${porcentaje}%`)}
+                onFocus={(e) => desde(e, p.etiqueta, texto)}
                 onBlur={quitar}
               />
             );
@@ -262,19 +296,37 @@ export function Dona({
         </div>
         <Globo punta={punta} />
       </div>
-      <ul className="m-0 flex min-w-40 list-none flex-col gap-2 p-0 text-sm">
-        {partes.map((p) => (
-          <li key={p.clave} className="flex items-center gap-2">
-            <span className="size-3 shrink-0 rounded-sm" style={{ background: p.color }} aria-hidden />
-            <span className="text-(--sw-ink)">{p.etiqueta}</span>
-            <span className="ml-auto pl-4 font-semibold text-(--sw-ink) tabular-nums">
-              {p.valor}
-              {total > 0 && (
-                <span className="ml-1 font-normal text-(--sw-ink-soft)">{Math.round((p.valor / total) * 100)}%</span>
+      <ul className="m-0 flex min-w-40 flex-1 list-none flex-col gap-1 p-0 text-sm">
+        {partes.map((p) => {
+          const fila = (
+            <>
+              <span className="size-3 shrink-0 rounded-sm" style={{ background: p.color }} aria-hidden />
+              <span className="text-left text-(--sw-ink)">{p.etiqueta}</span>
+              <span className="ml-auto pl-4 text-right font-semibold text-(--sw-ink) tabular-nums">
+                {p.detalle ?? p.valor}
+                {total > 0 && <span className="ml-1 font-normal text-(--sw-ink-soft)">{porcentajeDe(p.valor)}%</span>}
+              </span>
+            </>
+          );
+          return (
+            <li key={p.clave}>
+              {onElegir ? (
+                <button
+                  type="button"
+                  aria-pressed={elegida === p.clave}
+                  onClick={() => onElegir(p.clave)}
+                  className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-(--sw-viz-1) ${
+                    elegida === p.clave ? "bg-(--sw-guias) ring-1 ring-(--sw-hairline)" : "hover:bg-(--sw-guias)"
+                  }`}
+                >
+                  {fila}
+                </button>
+              ) : (
+                <div className="flex items-center gap-2 px-2 py-1.5">{fila}</div>
               )}
-            </span>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
