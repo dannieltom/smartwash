@@ -540,46 +540,72 @@ class CalificacionesTests(IndicadoresBase):
                 self.assertEqual(self.client.get(self.RUTA).status_code, 403)
 
 
-class OrdenesEntregadasTests(IndicadoresBase):
-    RUTA = "/api/indicadores/ordenes-entregadas"
+class VentaPorOrdenTests(IndicadoresBase):
+    RUTA = "/api/indicadores/ventas"
 
-    def entregada(self, valor, hace=0, nombre="Ana"):
-        orden = self.orden(cliente=self.cliente(nombre), estado=Orden.Estado.ENTREGADA)
-        Orden.objects.filter(pk=orden.pk).update(valor_total=Decimal(valor), fecha_entrega=self.instante(hace))
-        return orden
+    def setUp(self):
+        super().setUp()
+        self.entrar(self.recepcion)
 
-    def test_lista_las_ordenes_entregadas_del_dia_con_su_valor(self):
-        primera = self.entregada("12000", nombre="Ana")
-        self.entregada("30500", nombre="Luis")
-        self.entregada("9000", hace=1)
+    def test_cada_orden_muestra_lo_que_entro_ese_dia_y_suma_la_venta(self):
+        ana, luis = self.cliente("Ana"), self.cliente("Luis")
+        abonada = self.orden(cliente=ana)
+        self.pagar(abonada, "4000", hace=3)
+        self.pagar(abonada, "6000")
+        completa = self.orden(cliente=luis)
+        self.pagar(completa, "2500")
+
+        datos = self.client.get(self.RUTA).json()
+
+        filas = {f["codigo"]: (f["cliente"], f["valor"]) for f in datos["por_orden"]}
+        self.assertEqual(filas, {abonada.codigo: ("Ana", "6000.00"), completa.codigo: ("Luis", "2500.00")})
+        self.assertEqual(sum(Decimal(f["valor"]) for f in datos["por_orden"]), Decimal(datos["total"]))
+
+    def test_una_devolucion_resta_de_su_orden(self):
+        orden = self.orden()
+        self.pagar(orden, "6000")
+        self.devolver(orden, "$1500 devueltos al cliente")
+
+        datos = self.client.get(self.RUTA).json()
+
+        self.assertEqual([f["valor"] for f in datos["por_orden"]], ["4500.00"])
+        self.assertEqual(datos["total"], "4500.00")
+
+    def test_el_mes_no_trae_el_detalle_por_orden(self):
+        self.pagar(self.orden(), "6000")
+
+        datos = self.client.get(self.RUTA, {"mes": self.hoy.strftime("%Y-%m")}).json()
+
+        self.assertEqual(datos["por_orden"], [])
+
+
+class OrdenesDelPeriodoTests(IndicadoresBase):
+    RUTA = "/api/indicadores/ordenes-del-periodo"
+
+    def test_cuenta_las_ordenes_recibidas_ese_dia_por_estado(self):
+        self.orden(estado=Orden.Estado.RECIBIDA)
+        self.orden(estado=Orden.Estado.EN_PROCESO)
+        self.orden(estado=Orden.Estado.EN_PROCESO)
+        self.orden(estado=Orden.Estado.ENTREGADA, creada_hace=1)
         self.entrar(self.recepcion)
 
         datos = self.client.get(self.RUTA).json()
 
-        self.assertEqual((datos["cantidad"], datos["total"]), (2, "42500.00"))
-        self.assertEqual(datos["ordenes"][0]["id"], primera.id)
+        cantidades = {e["estado"]: e["cantidad"] for e in datos["estados"]}
+        self.assertEqual(datos["total"], 3)
         self.assertEqual(
-            [(o["cliente"], o["valor"]) for o in datos["ordenes"]], [("Ana", "12000.00"), ("Luis", "30500.00")]
+            (cantidades["Recibida"], cantidades["En proceso"], cantidades["Entregada"]), (1, 2, 0)
         )
+        self.assertEqual(len(datos["estados"]), len(Orden.Estado.values))
+        self.assertEqual({o["estado"] for o in datos["ordenes"]}, {"Recibida", "En proceso"})
 
-    def test_no_cuenta_las_que_no_estan_entregadas(self):
-        self.orden(estado=Orden.Estado.EN_PROCESO)
+    def test_sin_ordenes_responde_vacio_y_sin_datos(self):
         self.entrar(self.admin)
 
         datos = self.client.get(self.RUTA).json()
 
         self.assertTrue(datos["sin_datos"])
-        self.assertEqual((datos["cantidad"], datos["total"]), (0, "0.00"))
-
-    def test_un_dia_anterior_y_el_mes(self):
-        self.entregada("5000", hace=1)
-        self.entrar(self.recepcion)
-
-        ayer = self.client.get(self.RUTA, {"dia": self.dia(1).isoformat()}).json()
-        mes = self.client.get(self.RUTA, {"mes": self.dia(1).strftime("%Y-%m")}).json()
-
-        self.assertEqual(ayer["cantidad"], 1)
-        self.assertEqual(mes["cantidad"], 1)
+        self.assertEqual(datos["total"], 0)
 
     def test_el_rango_es_del_administrador_y_el_operario_no_accede(self):
         rango = {"desde": self.dia(2).isoformat(), "hasta": self.hoy.isoformat()}

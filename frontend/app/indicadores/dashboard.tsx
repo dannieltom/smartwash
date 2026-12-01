@@ -11,7 +11,7 @@ import {
   getClientesInactivos,
   getIndicadoresFidelizacion,
   getOrdenesDeEstado,
-  getOrdenesEntregadas,
+  getOrdenesDelPeriodo,
   getOrdenesPorEstado,
   getPromocionesDelDashboard,
   getServiciosYPrendas,
@@ -24,7 +24,7 @@ import {
   type FiltroIndicador,
   type IndicadoresFidelizacion,
   type Orden,
-  type OrdenesEntregadas,
+  type OrdenesDelPeriodo,
   type OrdenesPorEstado,
   type Pagina,
   type Promocion,
@@ -49,12 +49,6 @@ const MAX_PARTES_DE_DONA = 7;
 function hoyIso() {
   const hoy = new Date();
   return new Date(hoy.getTime() - hoy.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
-
-function ayerIso() {
-  const ayer = new Date();
-  ayer.setDate(ayer.getDate() - 1);
-  return new Date(ayer.getTime() - ayer.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
 function mesDeHoy() {
@@ -102,8 +96,11 @@ function colorDeOrden(posicion: number, cantidad: number) {
     : `var(--sw-viz-${posicion + 1})`;
 }
 
-function partesDeOrdenes(ordenes: OrdenesEntregadas["ordenes"]): Parte[] {
-  const principales = ordenes.length > MAX_PARTES_DE_DONA ? ordenes.slice(0, MAX_PARTES_DE_DONA - 1) : ordenes;
+type OrdenConValor = { id: number; codigo: string; valor: string };
+
+function partesDeOrdenes(ordenes: OrdenConValor[]): Parte[] {
+  const conValor = ordenes.filter((o) => Number(o.valor) > 0);
+  const principales = conValor.length > MAX_PARTES_DE_DONA ? conValor.slice(0, MAX_PARTES_DE_DONA - 1) : conValor;
   const partes: Parte[] = principales.map((o, i) => ({
     clave: String(o.id),
     etiqueta: o.codigo,
@@ -111,7 +108,7 @@ function partesDeOrdenes(ordenes: OrdenesEntregadas["ordenes"]): Parte[] {
     detalle: formatCOP(o.valor),
     color: `var(--sw-viz-${i + 1})`,
   }));
-  const resto = ordenes.slice(principales.length);
+  const resto = conValor.slice(principales.length);
   if (resto.length > 0) {
     const valor = resto.reduce((suma, o) => suma + Number(o.valor), 0);
     partes.push({
@@ -123,6 +120,34 @@ function partesDeOrdenes(ordenes: OrdenesEntregadas["ordenes"]): Parte[] {
     });
   }
   return partes;
+}
+
+type FilaOrden = { id: number; codigo: string; secundario: string; derecha: string; color?: string };
+
+function ListaDeOrdenes({ filas }: { filas: FilaOrden[] }) {
+  return (
+    <ul className="m-0 flex list-none flex-col divide-y divide-(--sw-hairline) p-0 text-sm">
+      {filas.map((fila) => (
+        <li key={fila.id}>
+          <Link
+            href={`/ordenes/${fila.id}`}
+            className="flex items-center justify-between gap-4 rounded-md px-1 py-2 hover:bg-(--sw-guias)"
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              {fila.color && (
+                <span className="size-3 shrink-0 rounded-sm" style={{ background: fila.color }} aria-hidden />
+              )}
+              <span className="min-w-0">
+                <span className="block truncate font-semibold text-(--sw-ink) underline">{fila.codigo}</span>
+                <span className="block truncate text-xs text-(--sw-ink-soft)">{fila.secundario}</span>
+              </span>
+            </span>
+            <span className="shrink-0 font-semibold text-(--sw-ink) tabular-nums">{fila.derecha}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function Dato({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
@@ -178,6 +203,7 @@ function Tarjeta({ titulo, datos, children }: { titulo: string; datos: Datos<unk
 }
 
 function VentasCard({ datos }: { datos: Datos<Ventas> }) {
+  const router = useRouter();
   return (
     <Tarjeta
       titulo={typeof datos === "object" && datos?.periodo.tipo === "dia" ? "Venta total del dia" : "Ventas"}
@@ -188,35 +214,63 @@ function VentasCard({ datos }: { datos: Datos<Ventas> }) {
           <p className="mt-3 text-3xl font-black text-(--sw-ink) tabular-nums">{formatCOP(datos.total)}</p>
           {datos.sin_datos ? (
             <p className="mt-2 text-sm text-(--sw-ink-soft)">No hay ventas registradas en este periodo.</p>
+          ) : datos.periodo.tipo === "dia" ? (
+            <>
+              <div className="mt-5 grid grid-cols-1 items-start gap-8 md:grid-cols-[auto_1fr]">
+                <Dona
+                  descripcion="Lo que entro por cada orden este dia"
+                  sinLeyenda
+                  centro={{
+                    valor: String(datos.por_orden.length),
+                    etiqueta: datos.por_orden.length === 1 ? "orden" : "ordenes",
+                  }}
+                  partes={partesDeOrdenes(datos.por_orden)}
+                  onElegir={(clave) => {
+                    if (clave !== "otras") router.push(`/ordenes/${clave}`);
+                  }}
+                />
+                <ListaDeOrdenes
+                  filas={datos.por_orden.map((o, i) => ({
+                    id: o.id,
+                    codigo: o.codigo,
+                    secundario: o.cliente,
+                    derecha: formatCOP(o.valor),
+                    color: colorDeOrden(i, datos.por_orden.length),
+                  }))}
+                />
+              </div>
+              <p className="mt-4 text-xs text-(--sw-ink-soft)">
+                Cada orden muestra lo que entro a caja este dia: un abono, el saldo o el pago completo. Sumadas dan la
+                venta total del dia.
+              </p>
+            </>
           ) : (
-            datos.periodo.tipo !== "dia" && (
-              <>
-                <div className="mt-4">
-                  <BarrasVerticales
-                    descripcion="Ventas por dia del periodo"
-                    formatoEje={(valor) => formatCOP(valor)}
-                    datos={datos.por_dia.map((fila, i) => ({
-                      clave: fila.fecha,
-                      etiqueta: formatFecha(fila.fecha),
-                      corta: etiquetaCorta(fila.fecha, i, datos.por_dia.length),
-                      valor: Number(fila.total),
-                      detalle: formatCOP(fila.total),
-                    }))}
-                  />
-                </div>
-                <details className="mt-4 text-sm">
-                  <summary className="cursor-pointer font-semibold text-(--sw-ink)">Ver detalle por dia</summary>
-                  <ul className="mt-2 flex flex-col gap-1 text-(--sw-ink-soft)">
-                    {datos.por_dia.map((fila) => (
-                      <li key={fila.fecha} className="flex justify-between gap-4">
-                        <span>{formatFecha(fila.fecha)}</span>
-                        <span className="font-semibold text-(--sw-ink) tabular-nums">{formatCOP(fila.total)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              </>
-            )
+            <>
+              <div className="mt-4">
+                <BarrasVerticales
+                  descripcion="Ventas por dia del periodo"
+                  formatoEje={(valor) => formatCOP(valor)}
+                  datos={datos.por_dia.map((fila, i) => ({
+                    clave: fila.fecha,
+                    etiqueta: formatFecha(fila.fecha),
+                    corta: etiquetaCorta(fila.fecha, i, datos.por_dia.length),
+                    valor: Number(fila.total),
+                    detalle: formatCOP(fila.total),
+                  }))}
+                />
+              </div>
+              <details className="mt-4 text-sm">
+                <summary className="cursor-pointer font-semibold text-(--sw-ink)">Ver detalle por dia</summary>
+                <ul className="mt-2 flex flex-col gap-1 text-(--sw-ink-soft)">
+                  {datos.por_dia.map((fila) => (
+                    <li key={fila.fecha} className="flex justify-between gap-4">
+                      <span>{formatFecha(fila.fecha)}</span>
+                      <span className="font-semibold text-(--sw-ink) tabular-nums">{formatCOP(fila.total)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </>
           )}
         </>
       )}
@@ -224,58 +278,93 @@ function VentasCard({ datos }: { datos: Datos<Ventas> }) {
   );
 }
 
-function VentasDelDiaCard({ datos }: { datos: Datos<OrdenesEntregadas> }) {
-  const router = useRouter();
+function ChipDeEstado({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <Tarjeta titulo="Ordenes entregadas del dia" datos={datos}>
-      {typeof datos === "object" &&
-        datos !== null &&
+    <button
+      type="button"
+      aria-pressed={activo}
+      onClick={onClick}
+      className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-(--sw-viz-1) ${
+        activo
+          ? "border-(--sw-ink) bg-(--sw-ink) text-(--sw-surface)"
+          : "border-(--sw-hairline) text-(--sw-ink) hover:bg-(--sw-guias)"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function OrdenesCard({ datos }: { datos: Datos<OrdenesDelPeriodo> }) {
+  const router = useRouter();
+  const [elegido, setElegido] = useState<EstadoOrden | "todas">("todas");
+  const cargada = typeof datos === "object" && datos !== null;
+  const ordenes = cargada
+    ? elegido === "todas"
+      ? datos.ordenes
+      : datos.ordenes.filter((o) => o.estado === elegido)
+    : [];
+
+  return (
+    <Tarjeta titulo="Ordenes" datos={datos}>
+      {cargada &&
         (datos.sin_datos ? (
-          <p className="mt-3 text-sm text-(--sw-ink-soft)">No se entregaron ordenes este dia.</p>
+          <p className="mt-3 text-sm text-(--sw-ink-soft)">No se recibieron ordenes este dia.</p>
         ) : (
           <>
-            <dl className="mt-3 grid grid-cols-2 gap-4">
-              <Dato etiqueta="Ordenes entregadas">{datos.cantidad}</Dato>
-              <Dato etiqueta="Valor de esas ordenes">{formatCOP(datos.total)}</Dato>
-            </dl>
-            <div className="mt-5 grid grid-cols-1 items-start gap-8 md:grid-cols-[auto_1fr]">
-              <Dona
-                descripcion="Valor de cada orden entregada"
-                sinLeyenda
-                centro={{ valor: String(datos.cantidad), etiqueta: datos.cantidad === 1 ? "orden" : "ordenes" }}
-                partes={partesDeOrdenes(datos.ordenes)}
-                onElegir={(clave) => {
-                  if (clave !== "otras") router.push(`/ordenes/${clave}`);
-                }}
-              />
-              <ul className="m-0 flex list-none flex-col divide-y divide-(--sw-hairline) p-0 text-sm">
-                {datos.ordenes.map((o, i) => (
-                  <li key={o.id}>
-                    <Link
-                      href={`/ordenes/${o.id}`}
-                      className="flex items-center justify-between gap-4 rounded-md px-1 py-2 hover:bg-(--sw-guias)"
-                    >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <span
-                          className="size-3 shrink-0 rounded-sm"
-                          style={{ background: colorDeOrden(i, datos.ordenes.length) }}
-                          aria-hidden
-                        />
-                        <span className="min-w-0">
-                          <span className="block truncate font-semibold text-(--sw-ink) underline">{o.codigo}</span>
-                          <span className="block truncate text-xs text-(--sw-ink-soft)">{o.cliente}</span>
-                        </span>
-                      </span>
-                      <span className="shrink-0 font-semibold text-(--sw-ink) tabular-nums">{formatCOP(o.valor)}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <p className="mt-4 text-xs text-(--sw-ink-soft)">
-              La venta total es lo cobrado ese dia, abonos incluidos. Aqui estan las ordenes que se entregaron ese dia y
-              su valor final, asi que las dos cifras pueden no coincidir.
+            <p className="mt-1 text-xs text-(--sw-ink-soft)">
+              Las ordenes recibidas este dia y en que estado va cada una. Elige un estado para verlas.
             </p>
+            <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Clasificar por estado">
+              <ChipDeEstado activo={elegido === "todas"} onClick={() => setElegido("todas")}>
+                Todas · {datos.total}
+              </ChipDeEstado>
+              {datos.estados.map((e) => (
+                <ChipDeEstado key={e.estado} activo={elegido === e.estado} onClick={() => setElegido(e.estado)}>
+                  {e.estado} · {e.cantidad}
+                </ChipDeEstado>
+              ))}
+            </div>
+            {ordenes.length === 0 ? (
+              <p className="mt-5 text-sm text-(--sw-ink-soft)">No hay ordenes en este estado.</p>
+            ) : (
+              <div className="mt-5 grid grid-cols-1 items-start gap-8 md:grid-cols-[auto_1fr]">
+                {elegido === "todas" ? (
+                  <Dona
+                    descripcion="Ordenes del dia por estado"
+                    centro={{ valor: String(datos.total), etiqueta: datos.total === 1 ? "orden" : "ordenes" }}
+                    partes={datos.estados
+                      .filter((e) => e.cantidad > 0)
+                      .map((e, i) => ({
+                        clave: e.estado,
+                        etiqueta: e.estado,
+                        valor: e.cantidad,
+                        color: `var(--sw-viz-${(i % MAX_PARTES_DE_DONA) + 1})`,
+                      }))}
+                    onElegir={(clave) => setElegido(clave as EstadoOrden)}
+                  />
+                ) : (
+                  <Dona
+                    descripcion={`Valor de cada orden en estado ${elegido}`}
+                    sinLeyenda
+                    centro={{ valor: String(ordenes.length), etiqueta: ordenes.length === 1 ? "orden" : "ordenes" }}
+                    partes={partesDeOrdenes(ordenes)}
+                    onElegir={(clave) => {
+                      if (clave !== "otras") router.push(`/ordenes/${clave}`);
+                    }}
+                  />
+                )}
+                <ListaDeOrdenes
+                  filas={ordenes.map((o, i) => ({
+                    id: o.id,
+                    codigo: o.codigo,
+                    secundario: elegido === "todas" ? `${o.cliente} · ${o.estado}` : o.cliente,
+                    derecha: formatCOP(o.valor),
+                    color: elegido === "todas" ? undefined : colorDeOrden(i, ordenes.length),
+                  }))}
+                />
+              </div>
+            )}
           </>
         ))}
     </Tarjeta>
@@ -541,8 +630,8 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
     esAdministrador ? leer(getOrdenesPorEstado()) : Promise.resolve("cargando"),
   );
 
-  const ordenesEntregadas = useCargaPorClave<OrdenesEntregadas>(modo === "dia" ? claveFiltro : "", () =>
-    modo === "dia" ? leer(getOrdenesEntregadas(filtro)) : Promise.resolve("cargando"),
+  const ordenesDelDia = useCargaPorClave<OrdenesDelPeriodo>(modo === "dia" ? claveFiltro : "", () =>
+    modo === "dia" ? leer(getOrdenesDelPeriodo(filtro)) : Promise.resolve("cargando"),
   );
   const ordenesDelEstado = useCargaPorClave<Pagina<Orden>>(estadoElegido ? `estado:${estadoElegido}` : "", () =>
     estadoElegido ? leer(getOrdenesDeEstado(estadoElegido)) : Promise.resolve(null),
@@ -627,14 +716,6 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
                 <ClayField label="Dia">
                   <ClayInput type="date" value={dia} max={hoyIso()} onChange={(e) => setDia(e.target.value)} />
                 </ClayField>
-                <div className="flex gap-2">
-                  <ClayButton type="button" variant="secundario" onClick={() => setDia(hoyIso())}>
-                    Hoy
-                  </ClayButton>
-                  <ClayButton type="button" variant="secundario" onClick={() => setDia(ayerIso())}>
-                    Ayer
-                  </ClayButton>
-                </div>
               </>
             ) : modo === "mes" ? (
               <ClayField label="Mes">
@@ -661,7 +742,7 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
 
       <VentasCard datos={ventas} />
 
-      {modo === "dia" && <VentasDelDiaCard datos={ordenesEntregadas} />}
+      {modo === "dia" && <OrdenesCard datos={ordenesDelDia} />}
 
       {esAdministrador && (
         <>
