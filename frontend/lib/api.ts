@@ -1307,7 +1307,16 @@ function consultaDeIndicador(filtro: FiltroIndicador): string {
 }
 
 export type VentaDelDia = { fecha: string; total: string };
-export type Ventas = { periodo: Periodo; total: string; por_dia: VentaDelDia[]; sin_datos: boolean };
+/** Lo que entro por una orden en el dia consultado: un abono, el saldo o todo. */
+export type VentaDeOrden = { id: number; codigo: string; cliente: string; valor: string };
+export type Ventas = {
+  periodo: Periodo;
+  total: string;
+  por_dia: VentaDelDia[];
+  /** Solo al consultar un dia; sumadas dan `total`. */
+  por_orden: VentaDeOrden[];
+  sin_datos: boolean;
+};
 
 export async function getVentas(filtro: FiltroIndicador = {}): Promise<Response> {
   return api(`/indicadores/ventas${consultaDeIndicador(filtro)}`);
@@ -1346,17 +1355,17 @@ export async function getOrdenesPorEstado(): Promise<Response> {
   return api("/indicadores/ordenes-por-estado");
 }
 
-export type OrdenEntregada = { id: number; codigo: string; cliente: string; valor: string; entregada_en: string };
-export type OrdenesEntregadas = {
+export type OrdenDelPeriodo = { id: number; codigo: string; cliente: string; estado: EstadoOrden; valor: string };
+export type OrdenesDelPeriodo = {
   periodo: Periodo;
-  cantidad: number;
-  total: string;
-  ordenes: OrdenEntregada[];
+  total: number;
+  estados: { estado: EstadoOrden; cantidad: number }[];
+  ordenes: OrdenDelPeriodo[];
   sin_datos: boolean;
 };
 
-export async function getOrdenesEntregadas(filtro: FiltroIndicador = {}): Promise<Response> {
-  return api(`/indicadores/ordenes-entregadas${consultaDeIndicador(filtro)}`);
+export async function getOrdenesDelPeriodo(filtro: FiltroIndicador = {}): Promise<Response> {
+  return api(`/indicadores/ordenes-del-periodo${consultaDeIndicador(filtro)}`);
 }
 
 export type EstrellasIndicador = { estrellas: number; cantidad: number; porcentaje: number };

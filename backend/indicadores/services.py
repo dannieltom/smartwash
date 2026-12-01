@@ -32,22 +32,25 @@ def _monto_devuelto(detalle):
 
 def ventas(periodo):
     """Lo cobrado en el periodo: pagos menos devoluciones, cada uno en el dia en que se registro."""
+    pagos = Pago.objects.filter(creado_en__gte=periodo.inicio, creado_en__lt=periodo.fin)
     cobrado = {
         fila["dia"]: fila["total"]
-        for fila in Pago.objects.filter(creado_en__gte=periodo.inicio, creado_en__lt=periodo.fin)
-        .annotate(dia=TruncDate("creado_en"))
-        .values("dia")
-        .annotate(total=Sum("monto"))
+        for fila in pagos.annotate(dia=TruncDate("creado_en")).values("dia").annotate(total=Sum("monto"))
     }
     devuelto = {}
+    por_orden = {}
+    for orden_id, monto in pagos.values("orden").annotate(total=Sum("monto")).values_list("orden", "total"):
+        por_orden[orden_id] = monto
     devoluciones = HistorialOrden.objects.filter(
         tipo_evento=HistorialOrden.TipoEvento.DEVOLUCION,
         fecha__gte=periodo.inicio,
         fecha__lt=periodo.fin,
-    ).values_list("fecha", "detalle")
-    for fecha, detalle in devoluciones:
+    ).values_list("fecha", "detalle", "orden")
+    for fecha, detalle, orden_id in devoluciones:
         dia = timezone.localtime(fecha).date()
-        devuelto[dia] = devuelto.get(dia, CERO) + _monto_devuelto(detalle)
+        monto = _monto_devuelto(detalle)
+        devuelto[dia] = devuelto.get(dia, CERO) + monto
+        por_orden[orden_id] = por_orden.get(orden_id, CERO) - monto
 
     por_dia = [
         {"fecha": dia.isoformat(), "total": dinero(cobrado.get(dia, CERO) - devuelto.get(dia, CERO))}
@@ -58,8 +61,18 @@ def ventas(periodo):
         "periodo": periodo.como_dict(),
         "total": dinero(total),
         "por_dia": por_dia,
+        "por_orden": _por_orden(por_orden) if periodo.tipo == "dia" else [],
         "sin_datos": not cobrado and not devuelto,
     }
+
+
+def _por_orden(montos):
+    """Lo que entro por cada orden ese dia (un abono, el saldo o todo), que sumado da la venta del dia."""
+    ordenes = Orden.objects.filter(pk__in=montos).select_related("cliente").order_by("id")
+    return [
+        {"id": orden.id, "codigo": orden.codigo, "cliente": orden.cliente.nombre_completo, "valor": dinero(montos[orden.id])}
+        for orden in ordenes
+    ]
 
 
 def _lineas_recibidas(periodo):
@@ -202,29 +215,30 @@ def calificaciones(periodo):
     }
 
 
-def ordenes_entregadas(periodo):
-    """Las ordenes entregadas en el periodo, en el orden en que se entregaron."""
+def ordenes_del_periodo(periodo):
+    """Las ordenes recibidas en el periodo y en que estado van, para ver el flujo del dia."""
     ordenes = (
-        Orden.objects.filter(
-            estado=Orden.Estado.ENTREGADA, fecha_entrega__gte=periodo.inicio, fecha_entrega__lt=periodo.fin
-        )
+        Orden.objects.filter(creado_en__gte=periodo.inicio, creado_en__lt=periodo.fin)
         .select_related("cliente")
-        .order_by("fecha_entrega", "id")
+        .order_by("creado_en", "id")
     )
     filas = [
         {
             "id": orden.id,
             "codigo": orden.codigo,
             "cliente": orden.cliente.nombre_completo,
+            "estado": orden.estado,
             "valor": dinero(orden.valor_total),
-            "entregada_en": orden.fecha_entrega.isoformat(),
         }
         for orden in ordenes
     ]
     return {
         "periodo": periodo.como_dict(),
-        "cantidad": len(filas),
-        "total": dinero(sum((orden.valor_total for orden in ordenes), CERO)),
+        "total": len(filas),
+        "estados": [
+            {"estado": estado, "cantidad": sum(1 for fila in filas if fila["estado"] == estado)}
+            for estado in Orden.Estado.values
+        ],
         "ordenes": filas,
         "sin_datos": not filas,
     }
