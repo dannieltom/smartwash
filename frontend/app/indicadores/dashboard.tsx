@@ -51,12 +51,6 @@ function hoyIso() {
   return new Date(hoy.getTime() - hoy.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-function ayerIso() {
-  const ayer = new Date();
-  ayer.setDate(ayer.getDate() - 1);
-  return new Date(ayer.getTime() - ayer.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
-
 function mesDeHoy() {
   return hoyIso().slice(0, 7);
 }
@@ -627,14 +621,6 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
                 <ClayField label="Dia">
                   <ClayInput type="date" value={dia} max={hoyIso()} onChange={(e) => setDia(e.target.value)} />
                 </ClayField>
-                <div className="flex gap-2">
-                  <ClayButton type="button" variant="secundario" onClick={() => setDia(hoyIso())}>
-                    Hoy
-                  </ClayButton>
-                  <ClayButton type="button" variant="secundario" onClick={() => setDia(ayerIso())}>
-                    Ayer
-                  </ClayButton>
-                </div>
               </>
             ) : modo === "mes" ? (
               <ClayField label="Mes">
