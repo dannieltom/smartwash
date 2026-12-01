@@ -1313,8 +1313,8 @@ export type Ventas = {
   periodo: Periodo;
   total: string;
   por_dia: VentaDelDia[];
-  /** Solo al consultar un dia; sumadas dan `total`. */
-  por_orden: VentaDeOrden[];
+  /** Solo al consultar un dia; sumadas dan `total`. Puede faltar mientras el backend se despliega. */
+  por_orden?: VentaDeOrden[];
   sin_datos: boolean;
 };
 
