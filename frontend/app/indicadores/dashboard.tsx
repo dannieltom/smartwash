@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import {
@@ -9,6 +11,7 @@ import {
   getClientesInactivos,
   getIndicadoresFidelizacion,
   getOrdenesDeEstado,
+  getOrdenesEntregadas,
   getOrdenesPorEstado,
   getPromocionesDelDashboard,
   getServiciosYPrendas,
@@ -21,6 +24,7 @@ import {
   type FiltroIndicador,
   type IndicadoresFidelizacion,
   type Orden,
+  type OrdenesEntregadas,
   type OrdenesPorEstado,
   type Pagina,
   type Promocion,
@@ -45,6 +49,12 @@ const MAX_PARTES_DE_DONA = 7;
 function hoyIso() {
   const hoy = new Date();
   return new Date(hoy.getTime() - hoy.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function ayerIso() {
+  const ayer = new Date();
+  ayer.setDate(ayer.getDate() - 1);
+  return new Date(ayer.getTime() - ayer.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
 function mesDeHoy() {
@@ -80,6 +90,35 @@ function aPartes(items: { id: number; nombre: string; cantidad: number; valor: s
       detalle: `${resto.reduce((suma, item) => suma + item.cantidad, 0)} · ${formatCOP(
         resto.reduce((suma, item) => suma + Number(item.valor), 0),
       )}`,
+      color: "var(--sw-ink-soft)",
+    });
+  }
+  return partes;
+}
+
+function colorDeOrden(posicion: number, cantidad: number) {
+  return cantidad > MAX_PARTES_DE_DONA && posicion >= MAX_PARTES_DE_DONA - 1
+    ? "var(--sw-ink-soft)"
+    : `var(--sw-viz-${posicion + 1})`;
+}
+
+function partesDeOrdenes(ordenes: OrdenesEntregadas["ordenes"]): Parte[] {
+  const principales = ordenes.length > MAX_PARTES_DE_DONA ? ordenes.slice(0, MAX_PARTES_DE_DONA - 1) : ordenes;
+  const partes: Parte[] = principales.map((o, i) => ({
+    clave: String(o.id),
+    etiqueta: o.codigo,
+    valor: Number(o.valor),
+    detalle: formatCOP(o.valor),
+    color: `var(--sw-viz-${i + 1})`,
+  }));
+  const resto = ordenes.slice(principales.length);
+  if (resto.length > 0) {
+    const valor = resto.reduce((suma, o) => suma + Number(o.valor), 0);
+    partes.push({
+      clave: "otras",
+      etiqueta: `Otras ${resto.length} ordenes`,
+      valor,
+      detalle: formatCOP(valor),
       color: "var(--sw-ink-soft)",
     });
   }
@@ -140,7 +179,10 @@ function Tarjeta({ titulo, datos, children }: { titulo: string; datos: Datos<unk
 
 function VentasCard({ datos }: { datos: Datos<Ventas> }) {
   return (
-    <Tarjeta titulo="Ventas" datos={datos}>
+    <Tarjeta
+      titulo={typeof datos === "object" && datos?.periodo.tipo === "dia" ? "Venta total del dia" : "Ventas"}
+      datos={datos}
+    >
       {typeof datos === "object" && datos !== null && (
         <>
           <p className="mt-3 text-3xl font-black text-(--sw-ink) tabular-nums">{formatCOP(datos.total)}</p>
@@ -178,6 +220,64 @@ function VentasCard({ datos }: { datos: Datos<Ventas> }) {
           )}
         </>
       )}
+    </Tarjeta>
+  );
+}
+
+function VentasDelDiaCard({ datos }: { datos: Datos<OrdenesEntregadas> }) {
+  const router = useRouter();
+  return (
+    <Tarjeta titulo="Ordenes entregadas del dia" datos={datos}>
+      {typeof datos === "object" &&
+        datos !== null &&
+        (datos.sin_datos ? (
+          <p className="mt-3 text-sm text-(--sw-ink-soft)">No se entregaron ordenes este dia.</p>
+        ) : (
+          <>
+            <dl className="mt-3 grid grid-cols-2 gap-4">
+              <Dato etiqueta="Ordenes entregadas">{datos.cantidad}</Dato>
+              <Dato etiqueta="Valor de esas ordenes">{formatCOP(datos.total)}</Dato>
+            </dl>
+            <div className="mt-5 grid grid-cols-1 items-start gap-8 md:grid-cols-[auto_1fr]">
+              <Dona
+                descripcion="Valor de cada orden entregada"
+                sinLeyenda
+                centro={{ valor: String(datos.cantidad), etiqueta: datos.cantidad === 1 ? "orden" : "ordenes" }}
+                partes={partesDeOrdenes(datos.ordenes)}
+                onElegir={(clave) => {
+                  if (clave !== "otras") router.push(`/ordenes/${clave}`);
+                }}
+              />
+              <ul className="m-0 flex list-none flex-col divide-y divide-(--sw-hairline) p-0 text-sm">
+                {datos.ordenes.map((o, i) => (
+                  <li key={o.id}>
+                    <Link
+                      href={`/ordenes/${o.id}`}
+                      className="flex items-center justify-between gap-4 rounded-md px-1 py-2 hover:bg-(--sw-guias)"
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <span
+                          className="size-3 shrink-0 rounded-sm"
+                          style={{ background: colorDeOrden(i, datos.ordenes.length) }}
+                          aria-hidden
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate font-semibold text-(--sw-ink) underline">{o.codigo}</span>
+                          <span className="block truncate text-xs text-(--sw-ink-soft)">{o.cliente}</span>
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-semibold text-(--sw-ink) tabular-nums">{formatCOP(o.valor)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <p className="mt-4 text-xs text-(--sw-ink-soft)">
+              La venta total es lo cobrado ese dia, abonos incluidos. Aqui estan las ordenes que se entregaron ese dia y
+              su valor final, asi que las dos cifras pueden no coincidir.
+            </p>
+          </>
+        ))}
     </Tarjeta>
   );
 }
@@ -441,6 +541,9 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
     esAdministrador ? leer(getOrdenesPorEstado()) : Promise.resolve("cargando"),
   );
 
+  const ordenesEntregadas = useCargaPorClave<OrdenesEntregadas>(modo === "dia" ? claveFiltro : "", () =>
+    modo === "dia" ? leer(getOrdenesEntregadas(filtro)) : Promise.resolve("cargando"),
+  );
   const ordenesDelEstado = useCargaPorClave<Pagina<Orden>>(estadoElegido ? `estado:${estadoElegido}` : "", () =>
     estadoElegido ? leer(getOrdenesDeEstado(estadoElegido)) : Promise.resolve(null),
   );
@@ -491,7 +594,7 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
 
   return (
     <div className="flex flex-col gap-6">
-      {esAdministrador && (
+      {
         <ClayCard>
           <div className="flex flex-wrap items-end gap-4">
             <div className="flex gap-2">
@@ -509,18 +612,30 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
               >
                 Por mes
               </ClayButton>
-              <ClayButton
-                type="button"
-                variant={modo === "rango" ? "primario" : "secundario"}
-                onClick={() => setModo("rango")}
-              >
-                Por rango
-              </ClayButton>
+              {esAdministrador && (
+                <ClayButton
+                  type="button"
+                  variant={modo === "rango" ? "primario" : "secundario"}
+                  onClick={() => setModo("rango")}
+                >
+                  Por rango
+                </ClayButton>
+              )}
             </div>
             {modo === "dia" ? (
-              <ClayField label="Dia">
-                <ClayInput type="date" value={dia} max={hoyIso()} onChange={(e) => setDia(e.target.value)} />
-              </ClayField>
+              <>
+                <ClayField label="Dia">
+                  <ClayInput type="date" value={dia} max={hoyIso()} onChange={(e) => setDia(e.target.value)} />
+                </ClayField>
+                <div className="flex gap-2">
+                  <ClayButton type="button" variant="secundario" onClick={() => setDia(hoyIso())}>
+                    Hoy
+                  </ClayButton>
+                  <ClayButton type="button" variant="secundario" onClick={() => setDia(ayerIso())}>
+                    Ayer
+                  </ClayButton>
+                </div>
+              </>
             ) : modo === "mes" ? (
               <ClayField label="Mes">
                 <ClayInput type="month" value={mes} max={mesDeHoy()} onChange={(e) => setMes(e.target.value)} />
@@ -542,13 +657,11 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
             </p>
           )}
         </ClayCard>
-      )}
-
-      {!esAdministrador && (
-        <p className="text-sm text-(--sw-ink-soft)">Como recepcionista solo puedes consultar las ventas de hoy.</p>
-      )}
+      }
 
       <VentasCard datos={ventas} />
+
+      {modo === "dia" && <VentasDelDiaCard datos={ordenesEntregadas} />}
 
       {esAdministrador && (
         <>

@@ -18,17 +18,30 @@ def limite_de(params):
     return min(entero(params, "limite", LIMITE_POR_DEFECTO), LIMITE_MAXIMO)
 
 
+def periodo_para_caja(request):
+    """El dia o el mes que pide quien lleva la caja; el rango queda para el administrador."""
+    periodo = periodo_de(request.query_params)
+    if request.user.rol == User.Rol.RECEPCIONISTA and periodo.tipo == "rango":
+        raise PermissionDenied("Puedes consultar un dia o un mes, no un rango.")
+    return periodo
+
+
 class VentasView(APIView):
-    """Hoy por defecto. La recepcionista solo puede pedir el total de hoy."""
+    """Hoy por defecto. La recepcionista consulta cualquier dia o mes; el rango es del administrador."""
 
     permission_classes = [AdministradorORecepcionista]
 
     def get(self, request):
-        hoy = timezone.localdate()
-        periodo = periodo_de(request.query_params, hoy)
-        if request.user.rol == User.Rol.RECEPCIONISTA and not periodo.es_hoy(hoy):
-            raise PermissionDenied("Solo puedes consultar el total vendido hoy.")
-        return Response(services.ventas(periodo))
+        return Response(services.ventas(periodo_para_caja(request)))
+
+
+class OrdenesEntregadasView(APIView):
+    """Las ordenes entregadas en el periodo, con su valor, para cuadrar el dia."""
+
+    permission_classes = [AdministradorORecepcionista]
+
+    def get(self, request):
+        return Response(services.ordenes_entregadas(periodo_para_caja(request)))
 
 
 class ServiciosYPrendasView(APIView):
