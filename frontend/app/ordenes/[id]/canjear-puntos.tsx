@@ -19,7 +19,7 @@ function errorDePuntos(texto: string, saldo: number, maximo: number, pesosPorPun
   if (puntos === 0) return "Canjea al menos un punto.";
   if (puntos > saldo) return `El cliente solo tiene ${saldo} puntos.`;
   if (puntos > maximo) {
-    return `El descuento supera el total de la orden: canjea maximo ${maximo} puntos (${formatCOP(maximo * pesosPorPunto)}).`;
+    return `El descuento supera lo que falta por pagar: canjea maximo ${maximo} puntos (${formatCOP(maximo * pesosPorPunto)}).`;
   }
   return null;
 }
@@ -35,7 +35,9 @@ export default function CanjearPuntos({ orden, saldo }: { orden: Orden; saldo: n
 
   const pesosPorPunto = Number(orden.pesos_por_punto);
   const total = Number(orden.valor_total);
-  const maximo = Math.min(saldo, Math.floor(total / pesosPorPunto));
+  const pendiente = Number(orden.saldo_pendiente);
+  // Los puntos solo descuentan lo que aun falta por pagar, no lo que ya se pago.
+  const maximo = Math.min(saldo, Math.floor(pendiente / pesosPorPunto));
   const error = errorDePuntos(texto, saldo, maximo, pesosPorPunto);
   const puntos = error === null && texto !== "" ? Number(texto) : 0;
   const descuento = puntos * pesosPorPunto;
@@ -60,6 +62,17 @@ export default function CanjearPuntos({ orden, saldo }: { orden: Orden; saldo: n
       return;
     }
     setErrores(await mensajesDeOrden(response, "No se pudieron canjear los puntos"));
+  }
+
+  if (pendiente <= 0) {
+    return (
+      <ClayCard className="mb-6">
+        <h2 className="text-sm font-bold text-(--sw-ink)">Canjear puntos</h2>
+        <p role="status" className="mt-1 text-sm text-(--sw-ink-soft)">
+          La orden ya esta pagada: los puntos se canjean solo sobre lo que falta por pagar.
+        </p>
+      </ClayCard>
+    );
   }
 
   if (saldo <= 0) {
@@ -100,8 +113,8 @@ export default function CanjearPuntos({ orden, saldo }: { orden: Orden; saldo: n
             <dd className="mt-1 font-semibold text-(--sw-ink) tabular-nums">{saldo}</dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold tracking-wide text-(--sw-ink-soft) uppercase">Valor de la orden</dt>
-            <dd className="mt-1 font-semibold text-(--sw-ink) tabular-nums">{formatCOP(total)}</dd>
+            <dt className="text-xs font-semibold tracking-wide text-(--sw-ink-soft) uppercase">Falta por pagar</dt>
+            <dd className="mt-1 font-semibold text-(--sw-ink) tabular-nums">{formatCOP(pendiente)}</dd>
           </div>
           <div>
             <dt className="text-xs font-semibold tracking-wide text-(--sw-ink-soft) uppercase">Equivalencia</dt>

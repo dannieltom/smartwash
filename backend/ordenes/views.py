@@ -560,11 +560,19 @@ class CanjearPuntosView(APIView):
                     {"puntos": f"El cliente solo tiene {cliente.puntos} puntos."}
                 )
             monto = descuento_por_puntos(puntos)
-            if monto > orden.valor_total:
+            # Los puntos solo bajan lo que el cliente aun debe: con la orden pagada no hay que descontar
+            # y el excedente tendria que devolverse en efectivo.
+            pendiente = orden.saldo_pendiente()
+            if pendiente <= 0:
+                raise serializers.ValidationError(
+                    {"puntos": "La orden ya esta pagada: los puntos se canjean solo sobre lo que falta por pagar."}
+                )
+            if monto > pendiente:
+                maximo = int(pendiente / descuento_por_puntos(1))
                 raise serializers.ValidationError(
                     {
-                        "puntos": f"El descuento (${monto}) supera el total de la orden "
-                        f"(${orden.valor_total})."
+                        "puntos": f"El descuento (${monto}) supera lo que falta por pagar "
+                        f"(${pendiente}): canjea maximo {maximo} puntos."
                     }
                 )
             cliente.puntos -= puntos
