@@ -1,26 +1,46 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
+  getCalificacionesIndicador,
+  getClientesDeClasificacion,
   getClientesFrecuentes,
+  getClientesInactivos,
   getIndicadoresFidelizacion,
+  getOrdenesDeEstado,
   getOrdenesPorEstado,
+  getPromocionesDelDashboard,
   getServiciosYPrendas,
   getVentas,
+  type CalificacionesIndicador,
+  type Cliente,
+  type ClienteInactivo,
   type ClientesFrecuentes,
+  type EstadoOrden,
   type FiltroIndicador,
   type IndicadoresFidelizacion,
+  type Orden,
   type OrdenesPorEstado,
+  type Pagina,
+  type Promocion,
   type Rol,
   type ServiciosYPrendas,
   type Ventas,
 } from "@/lib/api";
 import { formatCOP, formatFecha } from "@/lib/format";
 import { ClayButton, ClayCard, ClayField, ClayInput } from "../components/ui/clay";
-import { BarrasHorizontales, BarrasVerticales, Dona, EnlaceBarra, type Barra } from "./graficos";
+import { CargandoOError, leer, useCargaPorClave, type Datos } from "./carga";
+import { PanelClientes, PanelInactivos, PanelOrdenes, PanelPromociones } from "./detalles";
+import { BarrasHorizontales, BarrasVerticales, Dona, EnlaceBarra, type Barra, type Parte } from "./graficos";
 
-type Datos<T> = T | "cargando" | "error" | null;
+const COLOR_CLASIFICACION: Record<Cliente["clasificacion"], string> = {
+  Ocasional: "var(--sw-viz-1)",
+  Frecuente: "var(--sw-viz-2)",
+  VIP: "var(--sw-viz-3)",
+};
+
+const MAX_PARTES_DE_DONA = 7;
 
 function hoyIso() {
   const hoy = new Date();
@@ -31,34 +51,39 @@ function mesDeHoy() {
   return hoyIso().slice(0, 7);
 }
 
-async function leer<T>(promesa: Promise<Response>): Promise<Datos<T>> {
-  const response = await promesa.catch(() => null);
-  if (!response) return "error";
-  if (!response.ok) return "error";
-  return (await response.json().catch(() => null)) as T | null;
+function etiquetaCorta(fecha: string, posicion: number, cantidad: number) {
+  const dia = Number(fecha.slice(8, 10));
+  if (cantidad <= 10) {
+    const mes = new Date(`${fecha}T00:00:00`).toLocaleDateString("es-CO", { month: "short" }).replace(".", "");
+    return `${dia} ${mes}`;
+  }
+  if (cantidad <= 31) return String(dia);
+  const salto = Math.ceil(cantidad / 15);
+  return posicion % salto === 0 ? String(dia) : "";
 }
 
-/** Carga datos identificados por `clave` (p. ej. el periodo pedido): si `clave` cambia antes de
- * que la respuesta llegue, esa respuesta vieja se descarta. Mientras tanto se ve "cargando", nunca
- * el dato de la clave anterior. El setState vive en el `.then`, nunca de forma sincrona en el efecto. */
-function useCargaPorClave<T>(clave: string, cargar: () => Promise<Datos<T>>): Datos<T> {
-  const [cargado, setCargado] = useState<{ datos: Datos<T>; clave: string }>({
-    datos: "cargando",
-    clave: "",
-  });
-
-  useEffect(() => {
-    let cancelado = false;
-    cargar().then((datos) => {
-      if (!cancelado) setCargado({ datos, clave });
+function aPartes(items: { id: number; nombre: string; cantidad: number; valor: string }[]): Parte[] {
+  const principales = items.length > MAX_PARTES_DE_DONA ? items.slice(0, MAX_PARTES_DE_DONA - 1) : items;
+  const partes: Parte[] = principales.map((item, i) => ({
+    clave: String(item.id),
+    etiqueta: item.nombre,
+    valor: item.cantidad,
+    detalle: `${item.cantidad} · ${formatCOP(item.valor)}`,
+    color: `var(--sw-viz-${i + 1})`,
+  }));
+  const resto = items.slice(principales.length);
+  if (resto.length > 0) {
+    partes.push({
+      clave: "otros",
+      etiqueta: "Otros",
+      valor: resto.reduce((suma, item) => suma + item.cantidad, 0),
+      detalle: `${resto.reduce((suma, item) => suma + item.cantidad, 0)} · ${formatCOP(
+        resto.reduce((suma, item) => suma + Number(item.valor), 0),
+      )}`,
+      color: "var(--sw-ink-soft)",
     });
-    return () => {
-      cancelado = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `cargar` se recrea cada render; `clave` ya identifica la peticion
-  }, [clave]);
-
-  return cargado.clave === clave ? cargado.datos : "cargando";
+  }
+  return partes;
 }
 
 function Dato({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
@@ -70,224 +95,313 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: ReactNode })
   );
 }
 
-function CargandoOError({ datos }: { datos: "cargando" | "error" | null }) {
-  if (datos === "cargando") return <p className="text-sm text-(--sw-ink-soft)">Cargando...</p>;
-  return <p className="text-sm text-(--sw-ink-soft)">No se pudo cargar este indicador.</p>;
+function DatoConClic({
+  etiqueta,
+  activo,
+  onClick,
+  children,
+}: {
+  etiqueta: string;
+  activo: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Dato etiqueta={etiqueta}>
+      <button
+        type="button"
+        aria-pressed={activo}
+        onClick={onClick}
+        className={`cursor-pointer rounded-md px-1 text-left underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--sw-viz-1) ${
+          activo ? "bg-(--sw-guias)" : "hover:bg-(--sw-guias)"
+        }`}
+      >
+        {children}
+      </button>
+    </Dato>
+  );
 }
 
-function VentasCard({ datos }: { datos: Datos<Ventas> }) {
-  if (datos === "cargando" || datos === "error" || datos === null) {
-    return (
-      <ClayCard>
-        <h2 className="sw-eyebrow">Ventas</h2>
+function Tarjeta({ titulo, datos, children }: { titulo: string; datos: Datos<unknown>; children: ReactNode }) {
+  const lista = datos === "cargando" || datos === "error" || datos === null;
+  return (
+    <ClayCard>
+      <h2 className="sw-eyebrow">{titulo}</h2>
+      {lista ? (
         <div className="mt-3">
           <CargandoOError datos={datos} />
         </div>
-      </ClayCard>
-    );
-  }
-  return (
-    <ClayCard>
-      <h2 className="sw-eyebrow">Ventas</h2>
-      <p className="mt-3 text-3xl font-black text-(--sw-ink) tabular-nums">{formatCOP(datos.total)}</p>
-      {datos.sin_datos ? (
-        <p className="mt-2 text-sm text-(--sw-ink-soft)">No hay ventas registradas en este periodo.</p>
       ) : (
-        datos.periodo.tipo !== "dia" && (
-          <>
-            <div className="mt-4">
-              <BarrasVerticales
-                descripcion="Ventas por dia del periodo"
-                formatoEje={(valor) => formatCOP(valor)}
-                datos={datos.por_dia.map((fila) => ({
-                  clave: fila.fecha,
-                  etiqueta: formatFecha(fila.fecha),
-                  valor: Number(fila.total),
-                  detalle: formatCOP(fila.total),
-                }))}
-              />
-            </div>
-            <details className="mt-4 text-sm">
-              <summary className="cursor-pointer font-semibold text-(--sw-ink)">Ver detalle por dia</summary>
-              <ul className="mt-2 flex flex-col gap-1 text-(--sw-ink-soft)">
-                {datos.por_dia.map((fila) => (
-                  <li key={fila.fecha} className="flex justify-between gap-4">
-                    <span>{formatFecha(fila.fecha)}</span>
-                    <span className="font-semibold text-(--sw-ink) tabular-nums">{formatCOP(fila.total)}</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </>
-        )
+        children
       )}
     </ClayCard>
+  );
+}
+
+function VentasCard({ datos }: { datos: Datos<Ventas> }) {
+  return (
+    <Tarjeta titulo="Ventas" datos={datos}>
+      {typeof datos === "object" && datos !== null && (
+        <>
+          <p className="mt-3 text-3xl font-black text-(--sw-ink) tabular-nums">{formatCOP(datos.total)}</p>
+          {datos.sin_datos ? (
+            <p className="mt-2 text-sm text-(--sw-ink-soft)">No hay ventas registradas en este periodo.</p>
+          ) : (
+            datos.periodo.tipo !== "dia" && (
+              <>
+                <div className="mt-4">
+                  <BarrasVerticales
+                    descripcion="Ventas por dia del periodo"
+                    formatoEje={(valor) => formatCOP(valor)}
+                    datos={datos.por_dia.map((fila, i) => ({
+                      clave: fila.fecha,
+                      etiqueta: formatFecha(fila.fecha),
+                      corta: etiquetaCorta(fila.fecha, i, datos.por_dia.length),
+                      valor: Number(fila.total),
+                      detalle: formatCOP(fila.total),
+                    }))}
+                  />
+                </div>
+                <details className="mt-4 text-sm">
+                  <summary className="cursor-pointer font-semibold text-(--sw-ink)">Ver detalle por dia</summary>
+                  <ul className="mt-2 flex flex-col gap-1 text-(--sw-ink-soft)">
+                    {datos.por_dia.map((fila) => (
+                      <li key={fila.fecha} className="flex justify-between gap-4">
+                        <span>{formatFecha(fila.fecha)}</span>
+                        <span className="font-semibold text-(--sw-ink) tabular-nums">{formatCOP(fila.total)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </>
+            )
+          )}
+        </>
+      )}
+    </Tarjeta>
   );
 }
 
 function ServiciosYPrendasCard({ datos }: { datos: Datos<ServiciosYPrendas> }) {
-  if (datos === "cargando" || datos === "error" || datos === null) {
-    return (
-      <ClayCard>
-        <h2 className="sw-eyebrow">Servicios y prendas</h2>
-        <div className="mt-3">
-          <CargandoOError datos={datos} />
-        </div>
-      </ClayCard>
-    );
-  }
   return (
-    <ClayCard>
-      <h2 className="sw-eyebrow">Servicios y prendas</h2>
-      {datos.sin_datos ? (
-        <p className="mt-3 text-sm text-(--sw-ink-soft)">No hay ordenes recibidas en este periodo.</p>
-      ) : (
-        <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2">
-          <div>
-            <h3 className="text-xs font-bold tracking-wide text-(--sw-ink-soft) uppercase">Servicios</h3>
-            <div className="mt-3">
-              <BarrasHorizontales
-                descripcion="Servicios mas solicitados"
-                datos={datos.servicios.map((s) => ({
-                  clave: String(s.id),
-                  etiqueta: s.nombre,
-                  valor: s.cantidad,
-                  detalle: `${s.cantidad} · ${formatCOP(s.valor)}`,
-                }))}
-              />
+    <Tarjeta titulo="Servicios y prendas" datos={datos}>
+      {typeof datos === "object" && datos !== null && (
+        <>
+          {datos.sin_datos ? (
+            <p className="mt-3 text-sm text-(--sw-ink-soft)">No hay ordenes recibidas en este periodo.</p>
+          ) : (
+            <div className="mt-4 grid grid-cols-1 gap-8 lg:grid-cols-2">
+              <div>
+                <h3 className="text-xs font-bold tracking-wide text-(--sw-ink-soft) uppercase">Servicios</h3>
+                <div className="mt-3">
+                  <Dona
+                    descripcion="Servicios mas solicitados"
+                    centro={{
+                      valor: String(datos.servicios.reduce((suma, s) => suma + s.cantidad, 0)),
+                      etiqueta: "servicios",
+                    }}
+                    partes={aPartes(datos.servicios)}
+                  />
+                </div>
+              </div>
+              <div>
+                <h3 className="text-xs font-bold tracking-wide text-(--sw-ink-soft) uppercase">Tipos de prenda</h3>
+                <div className="mt-3">
+                  <Dona
+                    descripcion="Tipos de prenda mas recibidos"
+                    centro={{
+                      valor: String(datos.tipos_de_prenda.reduce((suma, t) => suma + t.cantidad, 0)),
+                      etiqueta: "prendas",
+                    }}
+                    partes={aPartes(datos.tipos_de_prenda)}
+                  />
+                </div>
+              </div>
             </div>
-          </div>
-          <div>
-            <h3 className="text-xs font-bold tracking-wide text-(--sw-ink-soft) uppercase">Tipos de prenda</h3>
-            <div className="mt-3">
-              <BarrasHorizontales
-                descripcion="Tipos de prenda mas recibidos"
-                datos={datos.tipos_de_prenda.map((t) => ({
-                  clave: String(t.id),
-                  etiqueta: t.nombre,
-                  valor: t.cantidad,
-                  detalle: `${t.cantidad} · ${formatCOP(t.valor)}`,
-                }))}
-              />
-            </div>
-          </div>
-        </div>
+          )}
+          <p className="mt-4 text-xs text-(--sw-ink-soft)">{datos.nota}</p>
+        </>
       )}
-      <p className="mt-4 text-xs text-(--sw-ink-soft)">{datos.nota}</p>
-    </ClayCard>
+    </Tarjeta>
   );
 }
 
 function ClientesFrecuentesCard({ datos }: { datos: Datos<ClientesFrecuentes> }) {
-  if (datos === "cargando" || datos === "error" || datos === null) {
-    return (
-      <ClayCard>
-        <h2 className="sw-eyebrow">Clientes mas frecuentes</h2>
-        <div className="mt-3">
-          <CargandoOError datos={datos} />
-        </div>
-      </ClayCard>
-    );
-  }
   return (
-    <ClayCard>
-      <h2 className="sw-eyebrow">Clientes mas frecuentes</h2>
-      {datos.sin_datos ? (
-        <p className="mt-3 text-sm text-(--sw-ink-soft)">No hay ordenes en este periodo.</p>
-      ) : (
-        <div className="mt-4">
-          <BarrasHorizontales
-            descripcion="Clientes con mas ordenes"
-            datos={datos.clientes.map<Barra>((c) => ({
-              clave: String(c.id),
-              etiqueta: c.nombre_completo,
-              valor: c.ordenes,
-              detalle: `${c.ordenes} ordenes`,
-              href: `/clientes/${c.id}/ordenes`,
-            }))}
-            nombre={(barra) => <EnlaceBarra href={barra.href}>{barra.etiqueta}</EnlaceBarra>}
-          />
-        </div>
+    <Tarjeta titulo="Clientes mas frecuentes" datos={datos}>
+      {typeof datos === "object" &&
+        datos !== null &&
+        (datos.sin_datos ? (
+          <p className="mt-3 text-sm text-(--sw-ink-soft)">No hay ordenes en este periodo.</p>
+        ) : (
+          <div className="mt-4">
+            <BarrasHorizontales
+              descripcion="Clientes con mas ordenes, del mas frecuente al menos"
+              numerar
+              datos={datos.clientes.map<Barra>((c) => ({
+                clave: String(c.id),
+                etiqueta: c.nombre_completo,
+                valor: c.ordenes,
+                detalle: `${c.ordenes} ${c.ordenes === 1 ? "orden" : "ordenes"}`,
+                href: `/clientes/${c.id}/ordenes`,
+              }))}
+              nombre={(barra) => <EnlaceBarra href={barra.href}>{barra.etiqueta}</EnlaceBarra>}
+            />
+          </div>
+        ))}
+    </Tarjeta>
+  );
+}
+
+function OrdenesPorEstadoCard({
+  datos,
+  elegido,
+  onElegir,
+  detalle,
+}: {
+  datos: Datos<OrdenesPorEstado>;
+  elegido: EstadoOrden | null;
+  onElegir: (estado: EstadoOrden) => void;
+  detalle: ReactNode;
+}) {
+  return (
+    <Tarjeta titulo="Ordenes por estado" datos={datos}>
+      {typeof datos === "object" && datos !== null && (
+        <>
+          <p className="mt-1 text-xs text-(--sw-ink-soft)">
+            {datos.total} en total. Toca un estado para ver sus ordenes.
+          </p>
+          <div className="mt-3">
+            <BarrasHorizontales
+              descripcion="Ordenes por estado"
+              color="var(--sw-viz-2)"
+              elegida={elegido}
+              onElegir={(clave) => onElegir(clave as EstadoOrden)}
+              datos={datos.estados.map((fila) => ({
+                clave: fila.estado,
+                etiqueta: fila.estado,
+                valor: fila.ordenes,
+                detalle: String(fila.ordenes),
+              }))}
+            />
+          </div>
+          {detalle}
+        </>
       )}
-    </ClayCard>
+    </Tarjeta>
   );
 }
 
-function OrdenesPorEstadoCard({ datos }: { datos: Datos<OrdenesPorEstado> }) {
-  if (datos === "cargando" || datos === "error" || datos === null) {
-    return (
-      <ClayCard>
-        <h2 className="sw-eyebrow">Ordenes por estado</h2>
-        <div className="mt-3">
-          <CargandoOError datos={datos} />
-        </div>
-      </ClayCard>
-    );
-  }
+type PanelFidelizacion = "promociones" | "inactivos" | null;
+
+function FidelizacionCard({
+  datos,
+  panel,
+  onPanel,
+  clasificacion,
+  onClasificacion,
+  detalle,
+}: {
+  datos: Datos<IndicadoresFidelizacion>;
+  panel: PanelFidelizacion;
+  onPanel: (panel: Exclude<PanelFidelizacion, null>) => void;
+  clasificacion: Cliente["clasificacion"] | null;
+  onClasificacion: (clasificacion: Cliente["clasificacion"]) => void;
+  detalle: ReactNode;
+}) {
   return (
-    <ClayCard>
-      <h2 className="sw-eyebrow">Ordenes por estado ({datos.total} en total)</h2>
-      <div className="mt-4">
-        <BarrasHorizontales
-          descripcion="Ordenes por estado"
-          color="var(--sw-viz-2)"
-          datos={datos.estados.map((fila) => ({
-            clave: fila.estado,
-            etiqueta: fila.estado,
-            valor: fila.ordenes,
-            detalle: String(fila.ordenes),
-          }))}
-        />
-      </div>
-    </ClayCard>
+    <Tarjeta titulo="Fidelizacion" datos={datos}>
+      {typeof datos === "object" && datos !== null && (
+        <>
+          <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <DatoConClic
+              etiqueta="Promociones vigentes"
+              activo={panel === "promociones"}
+              onClick={() => onPanel("promociones")}
+            >
+              {datos.promociones_vigentes}
+            </DatoConClic>
+            <Dato etiqueta="Puntos por inactividad (periodo)">{datos.puntos_por_inactividad}</Dato>
+            {datos.clientes_inactivos === null ? (
+              <DatoConClic
+                etiqueta="Clientes inactivos"
+                activo={panel === "inactivos"}
+                onClick={() => onPanel("inactivos")}
+              >
+                <span className="text-sm font-normal">Sin reglas configuradas</span>
+              </DatoConClic>
+            ) : (
+              <DatoConClic
+                etiqueta="Clientes inactivos"
+                activo={panel === "inactivos"}
+                onClick={() => onPanel("inactivos")}
+              >
+                {datos.clientes_inactivos}
+              </DatoConClic>
+            )}
+          </dl>
+          {(panel === "promociones" || panel === "inactivos") && detalle}
+
+          <h3 className="mt-6 text-xs font-bold tracking-wide text-(--sw-ink-soft) uppercase">
+            Clientes por clasificacion
+          </h3>
+          <p className="mt-1 text-xs text-(--sw-ink-soft)">Toca una clasificacion para ver sus clientes.</p>
+          <div className="mt-3">
+            <Dona
+              descripcion="Clientes por clasificacion"
+              centro={{
+                valor: String(datos.clientes_por_clasificacion.reduce((suma, fila) => suma + fila.clientes, 0)),
+                etiqueta: "clientes",
+              }}
+              elegida={clasificacion}
+              onElegir={(clave) => onClasificacion(clave as Cliente["clasificacion"])}
+              partes={datos.clientes_por_clasificacion.map((fila) => ({
+                clave: fila.clasificacion,
+                etiqueta: fila.clasificacion,
+                valor: fila.clientes,
+                color: COLOR_CLASIFICACION[fila.clasificacion],
+              }))}
+            />
+          </div>
+          {clasificacion && detalle}
+        </>
+      )}
+    </Tarjeta>
   );
 }
 
-function FidelizacionCard({ datos }: { datos: Datos<IndicadoresFidelizacion> }) {
-  if (datos === "cargando" || datos === "error" || datos === null) {
-    return (
-      <ClayCard>
-        <h2 className="sw-eyebrow">Fidelizacion</h2>
-        <div className="mt-3">
-          <CargandoOError datos={datos} />
-        </div>
-      </ClayCard>
-    );
-  }
+function CalificacionesCard({ datos }: { datos: Datos<CalificacionesIndicador> }) {
   return (
-    <ClayCard>
-      <h2 className="sw-eyebrow">Fidelizacion</h2>
-      <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Dato etiqueta="Puntos en circulacion">{datos.puntos_en_circulacion}</Dato>
-        <Dato etiqueta="Promociones vigentes">{datos.promociones_vigentes}</Dato>
-        <Dato etiqueta="Puntos por inactividad (periodo)">{datos.puntos_por_inactividad}</Dato>
-        <Dato etiqueta="Clientes inactivos">
-          {datos.clientes_inactivos === null ? (
-            <span className="text-sm font-normal text-(--sw-ink-soft)">Sin reglas configuradas</span>
-          ) : (
-            datos.clientes_inactivos
-          )}
-        </Dato>
-      </dl>
-      <h3 className="mt-6 text-xs font-bold tracking-wide text-(--sw-ink-soft) uppercase">
-        Clientes por clasificacion
-      </h3>
-      <div className="mt-3">
-        <Dona
-          descripcion="Clientes por clasificacion"
-          centro={{
-            valor: String(datos.clientes_por_clasificacion.reduce((suma, fila) => suma + fila.clientes, 0)),
-            etiqueta: "clientes",
-          }}
-          partes={datos.clientes_por_clasificacion.map((fila, i) => ({
-            clave: fila.clasificacion,
-            etiqueta: fila.clasificacion,
-            valor: fila.clientes,
-            color: `var(--sw-viz-${(i % 3) + 1})`,
-          }))}
-        />
-      </div>
-    </ClayCard>
+    <Tarjeta titulo="Calificaciones" datos={datos}>
+      {typeof datos === "object" &&
+        datos !== null &&
+        (datos.sin_datos ? (
+          <p className="mt-3 text-sm text-(--sw-ink-soft)">No hay calificaciones en este periodo.</p>
+        ) : (
+          <>
+            <div className="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1">
+              <p className="text-3xl font-black text-(--sw-ink) tabular-nums">
+                {datos.promedio?.toLocaleString("es-CO")} <span className="text-base font-semibold">de 5</span>
+              </p>
+              <p className="text-sm text-(--sw-ink-soft)">
+                {datos.total} {datos.total === 1 ? "calificacion" : "calificaciones"} en el periodo
+              </p>
+            </div>
+            <div className="mt-4">
+              <BarrasHorizontales
+                descripcion="Clientes que dieron cada calificacion, de 1 a 5 estrellas"
+                color="var(--sw-viz-4)"
+                datos={datos.estrellas.map((fila) => ({
+                  clave: String(fila.estrellas),
+                  etiqueta: `${fila.estrellas} ${fila.estrellas === 1 ? "estrella" : "estrellas"}`,
+                  valor: fila.cantidad,
+                  detalle: `${fila.cantidad} ${fila.cantidad === 1 ? "cliente" : "clientes"} · ${fila.porcentaje.toLocaleString("es-CO")}%`,
+                }))}
+              />
+            </div>
+          </>
+        ))}
+    </Tarjeta>
   );
 }
 
@@ -298,27 +412,82 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
   const [mes, setMes] = useState(mesDeHoy());
   const [desde, setDesde] = useState(hoyIso());
   const [hasta, setHasta] = useState(hoyIso());
+  const [estadoElegido, setEstadoElegido] = useState<EstadoOrden | null>(null);
+  const [clasificacionElegida, setClasificacionElegida] = useState<Cliente["clasificacion"] | null>(null);
+  const [panelFidelizacion, setPanelFidelizacion] = useState<PanelFidelizacion>(null);
 
   const rangoInvalido = modo === "rango" && (!desde || !hasta || desde > hasta);
   const filtro: FiltroIndicador = modo === "dia" ? { dia } : modo === "mes" ? { mes } : { desde, hasta };
   const claveFiltro = modo === "dia" ? `dia:${dia}` : modo === "mes" ? `mes:${mes}` : `rango:${desde}:${hasta}`;
   const claveAdmin = esAdministrador ? claveFiltro : "";
+  const hayPeriodo = esAdministrador && !rangoInvalido;
 
   const ventas = useCargaPorClave<Ventas>(claveFiltro, () =>
     rangoInvalido ? Promise.resolve("error") : leer(getVentas(filtro)),
   );
   const serviciosYPrendas = useCargaPorClave<ServiciosYPrendas>(claveAdmin, () =>
-    esAdministrador && !rangoInvalido ? leer(getServiciosYPrendas(filtro)) : Promise.resolve("cargando"),
+    hayPeriodo ? leer(getServiciosYPrendas(filtro)) : Promise.resolve("cargando"),
   );
   const clientesFrecuentes = useCargaPorClave<ClientesFrecuentes>(claveAdmin, () =>
-    esAdministrador && !rangoInvalido ? leer(getClientesFrecuentes(filtro)) : Promise.resolve("cargando"),
+    hayPeriodo ? leer(getClientesFrecuentes(filtro)) : Promise.resolve("cargando"),
   );
   const fidelizacion = useCargaPorClave<IndicadoresFidelizacion>(claveAdmin, () =>
-    esAdministrador && !rangoInvalido ? leer(getIndicadoresFidelizacion(filtro)) : Promise.resolve("cargando"),
+    hayPeriodo ? leer(getIndicadoresFidelizacion(filtro)) : Promise.resolve("cargando"),
+  );
+  const calificaciones = useCargaPorClave<CalificacionesIndicador>(claveAdmin, () =>
+    hayPeriodo ? leer(getCalificacionesIndicador(filtro)) : Promise.resolve("cargando"),
   );
   const ordenesPorEstado = useCargaPorClave<OrdenesPorEstado>(esAdministrador ? "ordenes-por-estado" : "", () =>
     esAdministrador ? leer(getOrdenesPorEstado()) : Promise.resolve("cargando"),
   );
+
+  const ordenesDelEstado = useCargaPorClave<Pagina<Orden>>(estadoElegido ? `estado:${estadoElegido}` : "", () =>
+    estadoElegido ? leer(getOrdenesDeEstado(estadoElegido)) : Promise.resolve(null),
+  );
+  const clientesDeLaClasificacion = useCargaPorClave<Pagina<Cliente>>(
+    clasificacionElegida ? `clasificacion:${clasificacionElegida}` : "",
+    () => (clasificacionElegida ? leer(getClientesDeClasificacion(clasificacionElegida)) : Promise.resolve(null)),
+  );
+  const promociones = useCargaPorClave<Promocion[]>(panelFidelizacion === "promociones" ? "promociones" : "", () =>
+    panelFidelizacion === "promociones" ? leer(getPromocionesDelDashboard()) : Promise.resolve(null),
+  );
+  const inactivos = useCargaPorClave<ClienteInactivo[] | "sin-reglas">(
+    panelFidelizacion === "inactivos" ? "inactivos" : "",
+    async () => {
+      if (panelFidelizacion !== "inactivos") return null;
+      const response = await getClientesInactivos().catch(() => null);
+      if (!response) return "error";
+      if (response.status === 409) return "sin-reglas";
+      if (!response.ok) return "error";
+      return (await response.json().catch(() => null)) as ClienteInactivo[] | null;
+    },
+  );
+
+  function alternarEstado(estado: EstadoOrden) {
+    setEstadoElegido((actual) => (actual === estado ? null : estado));
+  }
+
+  function alternarClasificacion(clasificacion: Cliente["clasificacion"]) {
+    setPanelFidelizacion(null);
+    setClasificacionElegida((actual) => (actual === clasificacion ? null : clasificacion));
+  }
+
+  function alternarPanel(panel: Exclude<PanelFidelizacion, null>) {
+    setClasificacionElegida(null);
+    setPanelFidelizacion((actual) => (actual === panel ? null : panel));
+  }
+
+  const detalleFidelizacion = clasificacionElegida ? (
+    <PanelClientes
+      clasificacion={clasificacionElegida}
+      datos={clientesDeLaClasificacion}
+      onCerrar={() => setClasificacionElegida(null)}
+    />
+  ) : panelFidelizacion === "promociones" ? (
+    <PanelPromociones datos={promociones} onCerrar={() => setPanelFidelizacion(null)} />
+  ) : panelFidelizacion === "inactivos" ? (
+    <PanelInactivos datos={inactivos} onCerrar={() => setPanelFidelizacion(null)} />
+  ) : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -384,11 +553,32 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
       {esAdministrador && (
         <>
           <ServiciosYPrendasCard datos={serviciosYPrendas} />
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
             <ClientesFrecuentesCard datos={clientesFrecuentes} />
-            <OrdenesPorEstadoCard datos={ordenesPorEstado} />
+            <OrdenesPorEstadoCard
+              datos={ordenesPorEstado}
+              elegido={estadoElegido}
+              onElegir={alternarEstado}
+              detalle={
+                estadoElegido && (
+                  <PanelOrdenes
+                    estado={estadoElegido}
+                    datos={ordenesDelEstado}
+                    onCerrar={() => setEstadoElegido(null)}
+                  />
+                )
+              }
+            />
           </div>
-          <FidelizacionCard datos={fidelizacion} />
+          <FidelizacionCard
+            datos={fidelizacion}
+            panel={panelFidelizacion}
+            onPanel={alternarPanel}
+            clasificacion={clasificacionElegida}
+            onClasificacion={alternarClasificacion}
+            detalle={detalleFidelizacion}
+          />
+          <CalificacionesCard datos={calificaciones} />
         </>
       )}
     </div>

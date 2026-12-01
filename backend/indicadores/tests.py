@@ -11,6 +11,7 @@ from clientes.models import Cliente
 from fidelizacion.models import BeneficioInactividad, Promocion, ReglaInactividad
 from ordenes.models import HistorialOrden, Orden, OrdenServicio, Prenda
 from pagos.models import Pago
+from satisfaccion.models import Calificacion
 
 from .periodos import periodo_de
 
@@ -489,6 +490,55 @@ class FidelizacionIndicadoresTests(IndicadoresBase):
         datos = self.client.get(self.RUTA).json()
 
         self.assertEqual((datos["puntos_en_circulacion"], datos["promociones_vigentes"]), (0, 0))
+
+    def test_solo_el_administrador(self):
+        for usuario in (self.recepcion, self.operario):
+            with self.subTest(rol=usuario.rol):
+                self.entrar(usuario)
+                self.assertEqual(self.client.get(self.RUTA).status_code, 403)
+
+
+class CalificacionesTests(IndicadoresBase):
+    RUTA = "/api/indicadores/calificaciones"
+
+    def setUp(self):
+        super().setUp()
+        self.entrar(self.admin)
+
+    def calificar(self, estrellas, hace=0):
+        orden = self.orden(estado=Orden.Estado.ENTREGADA)
+        with mock.patch("django.utils.timezone.now", return_value=self.instante(hace)):
+            Calificacion.objects.create(orden=orden, estrellas=estrellas)
+
+    def test_cuenta_cuantos_dieron_cada_cantidad_de_estrellas_con_su_porcentaje(self):
+        for estrellas in (5, 5, 5, 4):
+            self.calificar(estrellas)
+
+        datos = self.client.get(self.RUTA).json()
+
+        self.assertEqual(datos["total"], 4)
+        self.assertEqual(datos["promedio"], 4.8)
+        self.assertEqual(
+            [(f["estrellas"], f["cantidad"], f["porcentaje"]) for f in datos["estrellas"]],
+            [(1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 1, 25.0), (5, 3, 75.0)],
+        )
+
+    def test_solo_cuenta_las_del_periodo(self):
+        self.calificar(5)
+        self.calificar(1, hace=3)
+
+        hoy = self.client.get(self.RUTA).json()
+        rango = self.client.get(self.RUTA, {"desde": self.dia(5), "hasta": self.dia(0)}).json()
+
+        self.assertEqual(hoy["total"], 1)
+        self.assertEqual(rango["total"], 2)
+
+    def test_sin_calificaciones_responde_en_cero_y_sin_datos(self):
+        datos = self.client.get(self.RUTA).json()
+
+        self.assertTrue(datos["sin_datos"])
+        self.assertIsNone(datos["promedio"])
+        self.assertEqual([f["cantidad"] for f in datos["estrellas"]], [0, 0, 0, 0, 0])
 
     def test_solo_el_administrador(self):
         for usuario in (self.recepcion, self.operario):
