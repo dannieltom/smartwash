@@ -5351,13 +5351,33 @@ class CanjearPuntosApiTests(CatalogoDePruebaMixin, APITestCase):
         self.assertIn("solo tiene 500 puntos", str(response.json()))
         self.sin_cambios()
 
+    def test_no_canjea_si_la_orden_ya_esta_pagada(self):
+        Pago.objects.create(orden=self.orden, monto=Decimal("16000"), metodo=Pago.Metodo.EFECTIVO)
+
+        response = self.canjear(100)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("ya esta pagada", str(response.json()))
+        self.sin_cambios()
+
+    def test_el_descuento_no_puede_superar_lo_que_falta_por_pagar(self):
+        Pago.objects.create(orden=self.orden, monto=Decimal("15000"), metodo=Pago.Metodo.EFECTIVO)
+        Cliente.objects.filter(pk=self.cliente.pk).update(puntos=2000)
+
+        rechazado = self.canjear(101)
+        aceptado = self.canjear(100)
+
+        self.assertEqual(rechazado.status_code, 400)
+        self.assertIn("canjea maximo 100 puntos", str(rechazado.json()))
+        self.assertEqual(aceptado.status_code, 200, aceptado.json())
+
     def test_rechaza_un_descuento_mayor_que_el_total_de_la_orden(self):
         Cliente.objects.filter(pk=self.cliente.pk).update(puntos=2000)
 
         response = self.canjear(1601)
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("supera el total de la orden", str(response.json()))
+        self.assertIn("supera lo que falta por pagar", str(response.json()))
         self.assertEqual(self.saldo(), 2000)
 
     def test_datos_invalidos_no_realizan_ningun_cambio(self):
