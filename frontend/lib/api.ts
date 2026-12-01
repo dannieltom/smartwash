@@ -1359,13 +1359,30 @@ export async function getClientesFrecuentes(filtro: FiltroIndicador = {}): Promi
 export type OrdenPorEstado = { estado: EstadoOrden; ordenes: number };
 export type OrdenesPorEstado = { estados: OrdenPorEstado[]; total: number };
 
-export async function getOrdenesPorEstado(): Promise<Response> {
-  return api("/indicadores/ordenes-por-estado");
+export async function getOrdenesPorEstado(filtro: FiltroIndicador = {}): Promise<Response> {
+  return api(`/indicadores/ordenes-por-estado${consultaDeIndicador(filtro)}`);
+}
+
+/** El filtro del dashboard como dias completos AAAA-MM-DD (el mes va del primero al ultimo dia). */
+function rangoDeFiltro(filtro: FiltroIndicador): { desde: string; hasta: string } | null {
+  if (filtro.dia) return { desde: filtro.dia, hasta: filtro.dia };
+  if (filtro.mes) {
+    const [anio, mes] = filtro.mes.split("-").map(Number);
+    const ultimo = new Date(anio, mes, 0).getDate();
+    return { desde: `${filtro.mes}-01`, hasta: `${filtro.mes}-${String(ultimo).padStart(2, "0")}` };
+  }
+  if (filtro.desde && filtro.hasta) return { desde: filtro.desde, hasta: filtro.hasta };
+  return null;
 }
 
 /** Las ordenes (con filtro de estado y buscador) para el listado del dashboard. */
-export async function getOrdenesLista(estado: EstadoOrden | "", buscar: string, tamano: number): Promise<Response> {
-  return api(`/ordenes?${consultaDeLista({ estado, buscar }, 1, tamano)}`);
+export async function getOrdenesLista(
+  estado: EstadoOrden | "",
+  buscar: string,
+  tamano: number,
+  filtro: FiltroIndicador = {},
+): Promise<Response> {
+  return api(`/ordenes?${consultaDeLista({ estado, buscar, ...rangoDeFiltro(filtro) }, 1, tamano)}`);
 }
 
 export type EstrellasIndicador = { estrellas: number; cantidad: number; porcentaje: number };

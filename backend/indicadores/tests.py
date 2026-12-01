@@ -434,6 +434,27 @@ class OrdenesPorEstadoTests(IndicadoresBase):
                 self.entrar(usuario)
                 self.assertEqual(self.client.get(self.RUTA).status_code, esperado)
 
+    def test_con_periodo_cuenta_solo_las_ordenes_recibidas_en_esas_fechas(self):
+        from ordenes.models import Orden as O
+
+        self.entrar(self.recepcion)
+        vieja = self.orden(estado=O.Estado.EN_ESPERA)
+        self.orden(estado=O.Estado.EN_ESPERA)
+        O.objects.filter(pk=vieja.pk).update(creado_en=self.instante(40))
+
+        todas = self.client.get(self.RUTA).json()
+        hoy = self.client.get(f"{self.RUTA}?dia={self.dia(0).isoformat()}").json()
+        mes_viejo = self.client.get(f"{self.RUTA}?mes={self.dia(40).strftime('%Y-%m')}").json()
+
+        self.assertEqual(todas["total"], 2)
+        self.assertEqual(hoy["total"], 1)
+        self.assertEqual(mes_viejo["total"], 1)
+
+    def test_la_recepcionista_no_puede_pedir_rango(self):
+        self.entrar(self.recepcion)
+        hoy = self.dia(0).isoformat()
+        self.assertEqual(self.client.get(f"{self.RUTA}?desde={hoy}&hasta={hoy}").status_code, 403)
+
 
 class FidelizacionIndicadoresTests(IndicadoresBase):
     RUTA = "/api/indicadores/fidelizacion"
@@ -599,6 +620,16 @@ class VentaPorOrdenTests(IndicadoresBase):
         self.assertEqual(fila["concepto"], "Devolucion")
         self.assertEqual(fila["valor"], "-1500.00")
         self.assertTrue(fila["documento"])
+
+    def test_la_devolucion_por_descuento_de_puntos_lo_dice(self):
+        orden = self.orden()
+        self.pagar(orden, "1000", hace=2)
+        Orden.objects.filter(pk=orden.pk).update(descuento_puntos=Decimal("180"))
+        self.devolver(orden, "$180 devueltos al cliente: lo pagado supera el total con descuentos")
+
+        fila = self.client.get(self.RUTA).json()["por_orden"][0]
+
+        self.assertEqual(fila["concepto"], "Devolucion · se pago de mas por el descuento de puntos")
 
     def test_el_mes_no_trae_el_detalle_por_orden(self):
         self.pagar(self.orden(), "6000")
