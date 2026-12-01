@@ -61,16 +61,51 @@ def ventas(periodo):
         "periodo": periodo.como_dict(),
         "total": dinero(total),
         "por_dia": por_dia,
-        "por_orden": _por_orden(por_orden) if periodo.tipo == "dia" else [],
+        "por_orden": _por_orden(por_orden, periodo) if periodo.tipo == "dia" else [],
         "sin_datos": not cobrado and not devuelto,
     }
 
 
-def _por_orden(montos):
+def _concepto(orden, monto, pagado_antes, metodos):
+    """Por que entro ese valor, en pocas palabras: abono, saldo, pago completo, devolucion o descuentos."""
+    if monto < 0:
+        return "Devolucion"
+    if pagado_antes + monto >= orden.valor_total:
+        partes = ["Pago completo" if pagado_antes == 0 else "Saldo"]
+    else:
+        partes = ["Abono"]
+    if orden.descuento_puntos > 0:
+        partes.append("descuento por puntos")
+    if orden.descuento > 0:
+        partes.append("descuento")
+    if metodos:
+        partes.append(" y ".join(sorted(metodos)))
+    return " · ".join(partes)
+
+
+def _por_orden(montos, periodo):
     """Lo que entro por cada orden ese dia (un abono, el saldo o todo), que sumado da la venta del dia."""
     ordenes = Orden.objects.filter(pk__in=montos).select_related("cliente").order_by("id")
+    antes = {
+        fila["orden"]: fila["total"]
+        for fila in Pago.objects.filter(orden__in=montos, creado_en__lt=periodo.inicio)
+        .values("orden")
+        .annotate(total=Sum("monto"))
+    }
+    metodos = {}
+    for orden_id, metodo in Pago.objects.filter(
+        orden__in=montos, creado_en__gte=periodo.inicio, creado_en__lt=periodo.fin
+    ).values_list("orden", "metodo"):
+        metodos.setdefault(orden_id, set()).add(metodo)
     return [
-        {"id": orden.id, "codigo": orden.codigo, "cliente": orden.cliente.nombre_completo, "valor": dinero(montos[orden.id])}
+        {
+            "id": orden.id,
+            "codigo": orden.codigo,
+            "cliente": orden.cliente.nombre_completo,
+            "documento": orden.cliente.documento,
+            "valor": dinero(montos[orden.id]),
+            "concepto": _concepto(orden, montos[orden.id], antes.get(orden.id, CERO), metodos.get(orden.id, set())),
+        }
         for orden in ordenes
     ]
 
@@ -212,33 +247,4 @@ def calificaciones(periodo):
             for n in range(1, 6)
         ],
         "sin_datos": total == 0,
-    }
-
-
-def ordenes_del_periodo(periodo):
-    """Las ordenes recibidas en el periodo y en que estado van, para ver el flujo del dia."""
-    ordenes = (
-        Orden.objects.filter(creado_en__gte=periodo.inicio, creado_en__lt=periodo.fin)
-        .select_related("cliente")
-        .order_by("creado_en", "id")
-    )
-    filas = [
-        {
-            "id": orden.id,
-            "codigo": orden.codigo,
-            "cliente": orden.cliente.nombre_completo,
-            "estado": orden.estado,
-            "valor": dinero(orden.valor_total),
-        }
-        for orden in ordenes
-    ]
-    return {
-        "periodo": periodo.como_dict(),
-        "total": len(filas),
-        "estados": [
-            {"estado": estado, "cantidad": sum(1 for fila in filas if fila["estado"] == estado)}
-            for estado in Orden.Estado.values
-        ],
-        "ordenes": filas,
-        "sin_datos": not filas,
     }

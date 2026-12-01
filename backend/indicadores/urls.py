@@ -4,7 +4,6 @@ from .views import (
     CalificacionesView,
     ClientesFrecuentesView,
     FidelizacionView,
-    OrdenesDelPeriodoView,
     OrdenesPorEstadoView,
     ServiciosYPrendasView,
     VentasView,
@@ -28,6 +27,5 @@ urlpatterns = [
         name="indicadores-ordenes-por-estado",
     ),
     path("indicadores/calificaciones", CalificacionesView.as_view(), name="indicadores-calificaciones"),
-    path("indicadores/ordenes-del-periodo", OrdenesDelPeriodoView.as_view(), name="indicadores-ordenes-del-periodo"),
     path("indicadores/fidelizacion", FidelizacionView.as_view(), name="indicadores-fidelizacion"),
 ]
