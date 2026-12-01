@@ -72,12 +72,14 @@ def ventas(periodo):
 def _concepto(orden, monto, pagado_antes, metodos):
     """Por que entro ese valor, en pocas palabras: abono, saldo, pago completo, devolucion o descuentos."""
     if monto < 0:
-        # Al entregar, lo pagado de mas por un descuento (puntos o promocion) se devuelve en efectivo.
+        # Se devuelve lo pagado al cancelar la orden, o el excedente al entregar si un descuento bajo el total.
+        if orden.estado == Orden.Estado.CANCELADA:
+            return "Devolucion · orden cancelada"
         if orden.descuento_puntos > 0:
             return "Devolucion · se pago de mas por el descuento de puntos"
         if orden.descuento > 0:
             return "Devolucion · se pago de mas por el descuento"
-        return "Devolucion"
+        return "Devolucion · se pago de mas"
     if pagado_antes + monto >= orden.valor_total:
         partes = ["Pago completo" if pagado_antes == 0 else "Saldo"]
     else:

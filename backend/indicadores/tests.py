@@ -663,9 +663,18 @@ class VentaPorOrdenTests(IndicadoresBase):
 
         fila = self.client.get(self.RUTA).json()["por_orden"][0]
 
-        self.assertEqual(fila["concepto"], "Devolucion")
+        self.assertEqual(fila["concepto"], "Devolucion · se pago de mas")
         self.assertEqual(fila["valor"], "-1500.00")
         self.assertTrue(fila["documento"])
+
+    def test_la_devolucion_de_una_orden_cancelada_lo_dice(self):
+        orden = self.orden(estado=Orden.Estado.CANCELADA)
+        self.pagar(orden, "54000", hace=2)
+        self.devolver(orden, "$54000 devueltos al cliente. Motivo: ya no la quiere")
+
+        fila = self.client.get(self.RUTA).json()["por_orden"][0]
+
+        self.assertEqual(fila["concepto"], "Devolucion · orden cancelada")
 
     def test_la_devolucion_por_descuento_de_puntos_lo_dice(self):
         orden = self.orden()
