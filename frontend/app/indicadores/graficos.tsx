@@ -241,12 +241,14 @@ export function Dona({
   centro,
   elegida = null,
   onElegir,
+  sinLeyenda = false,
 }: {
   partes: Parte[];
   descripcion: string;
   centro: { valor: string; etiqueta: string };
   elegida?: string | null;
   onElegir?: (clave: string) => void;
+  sinLeyenda?: boolean;
 }) {
   const montado = useMontado();
   const { contenedor, punta, desde, quitar } = usePunta();
@@ -296,38 +298,40 @@ export function Dona({
         </div>
         <Globo punta={punta} />
       </div>
-      <ul className="m-0 flex min-w-40 flex-1 list-none flex-col gap-1 p-0 text-sm">
-        {partes.map((p) => {
-          const fila = (
-            <>
-              <span className="size-3 shrink-0 rounded-sm" style={{ background: p.color }} aria-hidden />
-              <span className="text-left text-(--sw-ink)">{p.etiqueta}</span>
-              <span className="ml-auto pl-4 text-right font-semibold text-(--sw-ink) tabular-nums">
-                {p.detalle ?? p.valor}
-                {total > 0 && <span className="ml-1 font-normal text-(--sw-ink-soft)">{porcentajeDe(p.valor)}%</span>}
-              </span>
-            </>
-          );
-          return (
-            <li key={p.clave}>
-              {onElegir ? (
-                <button
-                  type="button"
-                  aria-pressed={elegida === p.clave}
-                  onClick={() => onElegir(p.clave)}
-                  className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-(--sw-viz-1) ${
-                    elegida === p.clave ? "bg-(--sw-guias) ring-1 ring-(--sw-hairline)" : "hover:bg-(--sw-guias)"
-                  }`}
-                >
-                  {fila}
-                </button>
-              ) : (
-                <div className="flex items-center gap-2 px-2 py-1.5">{fila}</div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {!sinLeyenda && (
+        <ul className="m-0 flex min-w-40 flex-1 list-none flex-col gap-1 p-0 text-sm">
+          {partes.map((p) => {
+            const fila = (
+              <>
+                <span className="size-3 shrink-0 rounded-sm" style={{ background: p.color }} aria-hidden />
+                <span className="text-left text-(--sw-ink)">{p.etiqueta}</span>
+                <span className="ml-auto pl-4 text-right font-semibold text-(--sw-ink) tabular-nums">
+                  {p.detalle ?? p.valor}
+                  {total > 0 && <span className="ml-1 font-normal text-(--sw-ink-soft)">{porcentajeDe(p.valor)}%</span>}
+                </span>
+              </>
+            );
+            return (
+              <li key={p.clave}>
+                {onElegir ? (
+                  <button
+                    type="button"
+                    aria-pressed={elegida === p.clave}
+                    onClick={() => onElegir(p.clave)}
+                    className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-(--sw-viz-1) ${
+                      elegida === p.clave ? "bg-(--sw-guias) ring-1 ring-(--sw-hairline)" : "hover:bg-(--sw-guias)"
+                    }`}
+                  >
+                    {fila}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2 px-2 py-1.5">{fila}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

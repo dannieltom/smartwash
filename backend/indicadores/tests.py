@@ -250,24 +250,17 @@ class VentasTests(IndicadoresBase):
             with self.subTest(params=params):
                 self.assertEqual(self.client.get(self.RUTA, params).status_code, 400)
 
-    def test_la_recepcionista_solo_ve_el_total_de_hoy(self):
+    def test_la_recepcionista_consulta_cualquier_dia_o_mes_pero_no_un_rango(self):
         self.pagar(self.orden(), "6000")
+        self.pagar(self.orden(), "4000", hace=1)
         self.entrar(self.recepcion)
 
-        permitidos = (None, {"dia": self.hoy.isoformat()})
-        for params in permitidos:
-            with self.subTest(params=params):
-                respuesta = self.client.get(self.RUTA, params)
-                self.assertEqual(respuesta.status_code, 200)
-                self.assertEqual(respuesta.json()["total"], "6000.00")
-        prohibidos = (
-            {"dia": self.dia(1).isoformat()},
-            {"mes": self.hoy.strftime("%Y-%m")},
-            {"desde": self.hoy.isoformat(), "hasta": self.hoy.isoformat()},
-        )
-        for params in prohibidos:
-            with self.subTest(params=params):
-                self.assertEqual(self.client.get(self.RUTA, params).status_code, 403)
+        self.assertEqual(self.client.get(self.RUTA).json()["total"], "6000.00")
+        ayer = self.client.get(self.RUTA, {"dia": self.dia(1).isoformat()})
+        self.assertEqual((ayer.status_code, ayer.json()["total"]), (200, "4000.00"))
+        self.assertEqual(self.client.get(self.RUTA, {"mes": self.hoy.strftime("%Y-%m")}).status_code, 200)
+        rango = {"desde": self.hoy.isoformat(), "hasta": self.hoy.isoformat()}
+        self.assertEqual(self.client.get(self.RUTA, rango).status_code, 403)
 
     def test_el_operario_y_quien_no_inicio_sesion_no_acceden(self):
         self.entrar(self.operario)
@@ -545,3 +538,54 @@ class CalificacionesTests(IndicadoresBase):
             with self.subTest(rol=usuario.rol):
                 self.entrar(usuario)
                 self.assertEqual(self.client.get(self.RUTA).status_code, 403)
+
+
+class OrdenesEntregadasTests(IndicadoresBase):
+    RUTA = "/api/indicadores/ordenes-entregadas"
+
+    def entregada(self, valor, hace=0, nombre="Ana"):
+        orden = self.orden(cliente=self.cliente(nombre), estado=Orden.Estado.ENTREGADA)
+        Orden.objects.filter(pk=orden.pk).update(valor_total=Decimal(valor), fecha_entrega=self.instante(hace))
+        return orden
+
+    def test_lista_las_ordenes_entregadas_del_dia_con_su_valor(self):
+        primera = self.entregada("12000", nombre="Ana")
+        self.entregada("30500", nombre="Luis")
+        self.entregada("9000", hace=1)
+        self.entrar(self.recepcion)
+
+        datos = self.client.get(self.RUTA).json()
+
+        self.assertEqual((datos["cantidad"], datos["total"]), (2, "42500.00"))
+        self.assertEqual(datos["ordenes"][0]["id"], primera.id)
+        self.assertEqual(
+            [(o["cliente"], o["valor"]) for o in datos["ordenes"]], [("Ana", "12000.00"), ("Luis", "30500.00")]
+        )
+
+    def test_no_cuenta_las_que_no_estan_entregadas(self):
+        self.orden(estado=Orden.Estado.EN_PROCESO)
+        self.entrar(self.admin)
+
+        datos = self.client.get(self.RUTA).json()
+
+        self.assertTrue(datos["sin_datos"])
+        self.assertEqual((datos["cantidad"], datos["total"]), (0, "0.00"))
+
+    def test_un_dia_anterior_y_el_mes(self):
+        self.entregada("5000", hace=1)
+        self.entrar(self.recepcion)
+
+        ayer = self.client.get(self.RUTA, {"dia": self.dia(1).isoformat()}).json()
+        mes = self.client.get(self.RUTA, {"mes": self.dia(1).strftime("%Y-%m")}).json()
+
+        self.assertEqual(ayer["cantidad"], 1)
+        self.assertEqual(mes["cantidad"], 1)
+
+    def test_el_rango_es_del_administrador_y_el_operario_no_accede(self):
+        rango = {"desde": self.dia(2).isoformat(), "hasta": self.hoy.isoformat()}
+        self.entrar(self.recepcion)
+        self.assertEqual(self.client.get(self.RUTA, rango).status_code, 403)
+        self.entrar(self.admin)
+        self.assertEqual(self.client.get(self.RUTA, rango).status_code, 200)
+        self.entrar(self.operario)
+        self.assertEqual(self.client.get(self.RUTA).status_code, 403)

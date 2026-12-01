@@ -1346,6 +1346,19 @@ export async function getOrdenesPorEstado(): Promise<Response> {
   return api("/indicadores/ordenes-por-estado");
 }
 
+export type OrdenEntregada = { id: number; codigo: string; cliente: string; valor: string; entregada_en: string };
+export type OrdenesEntregadas = {
+  periodo: Periodo;
+  cantidad: number;
+  total: string;
+  ordenes: OrdenEntregada[];
+  sin_datos: boolean;
+};
+
+export async function getOrdenesEntregadas(filtro: FiltroIndicador = {}): Promise<Response> {
+  return api(`/indicadores/ordenes-entregadas${consultaDeIndicador(filtro)}`);
+}
+
 export type EstrellasIndicador = { estrellas: number; cantidad: number; porcentaje: number };
 export type CalificacionesIndicador = {
   periodo: Periodo;

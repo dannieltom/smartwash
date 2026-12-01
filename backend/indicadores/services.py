@@ -200,3 +200,31 @@ def calificaciones(periodo):
         ],
         "sin_datos": total == 0,
     }
+
+
+def ordenes_entregadas(periodo):
+    """Las ordenes entregadas en el periodo, en el orden en que se entregaron."""
+    ordenes = (
+        Orden.objects.filter(
+            estado=Orden.Estado.ENTREGADA, fecha_entrega__gte=periodo.inicio, fecha_entrega__lt=periodo.fin
+        )
+        .select_related("cliente")
+        .order_by("fecha_entrega", "id")
+    )
+    filas = [
+        {
+            "id": orden.id,
+            "codigo": orden.codigo,
+            "cliente": orden.cliente.nombre_completo,
+            "valor": dinero(orden.valor_total),
+            "entregada_en": orden.fecha_entrega.isoformat(),
+        }
+        for orden in ordenes
+    ]
+    return {
+        "periodo": periodo.como_dict(),
+        "cantidad": len(filas),
+        "total": dinero(sum((orden.valor_total for orden in ordenes), CERO)),
+        "ordenes": filas,
+        "sin_datos": not filas,
+    }
