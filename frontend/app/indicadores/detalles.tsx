@@ -1,30 +1,42 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import type { Cliente, ClienteInactivo, EstadoOrden, Orden, Pagina, Promocion } from "@/lib/api";
 import { formatCOP, formatFecha } from "@/lib/format";
 import { CargandoOError, type Datos } from "./carga";
 
 function Panel({ titulo, onCerrar, children }: { titulo: string; onCerrar: () => void; children: ReactNode }) {
+  const ventana = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (ventana.current && !ventana.current.open) ventana.current.showModal();
+  }, []);
+
   return (
-    <section
+    <dialog
+      ref={ventana}
       aria-label={titulo}
-      className="mt-4 rounded-xl border border-(--sw-hairline) bg-(--sw-guias) p-4 motion-safe:animate-[sw-aparece_0.25s_ease-out]"
+      onClose={onCerrar}
+      onClick={(e) => {
+        if (e.target === ventana.current) onCerrar();
+      }}
+      className="m-auto max-h-[80vh] w-[min(34rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-(--sw-hairline) bg-(--sw-surface) p-0 text-(--sw-ink) shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm motion-safe:animate-[sw-aparece_0.2s_ease-out]"
     >
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="text-sm font-bold text-(--sw-ink)">{titulo}</h3>
+      <div className="flex items-start justify-between gap-4 border-b border-(--sw-hairline) px-5 py-4">
+        <h3 className="text-base font-bold text-(--sw-ink)">{titulo}</h3>
         <button
           type="button"
           onClick={onCerrar}
-          className="shrink-0 cursor-pointer text-xs font-semibold text-(--sw-ink-soft) underline"
+          aria-label="Cerrar"
+          className="-mt-1 -mr-2 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-xl leading-none text-(--sw-ink-soft) hover:bg-(--sw-guias) hover:text-(--sw-ink) focus-visible:ring-2 focus-visible:ring-(--sw-viz-1) focus-visible:outline-none"
         >
-          Cerrar
+          ×
         </button>
       </div>
-      <div className="mt-3">{children}</div>
-    </section>
+      <div className="max-h-[calc(80vh-4.5rem)] overflow-y-auto px-5 py-4">{children}</div>
+    </dialog>
   );
 }
 
