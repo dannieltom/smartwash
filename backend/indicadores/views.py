@@ -4,14 +4,16 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import User
-from core.listas import entero
+from core.listas import entero, opcion
 from core.permissions import AdministradorORecepcionista, SoloAdministrador
+from ordenes.models import Orden
 
 from . import services
-from .periodos import PARAMETROS, periodo_de
+from .periodos import periodo_de
 
 LIMITE_POR_DEFECTO = 10
 LIMITE_MAXIMO = 50
+TOPE_LISTA = 100
 
 
 def limite_de(params):
@@ -55,10 +57,21 @@ class OrdenesPorEstadoView(APIView):
     permission_classes = [AdministradorORecepcionista]
 
     def get(self, request):
-        # Sin fecha en la consulta son todas; con dia, mes o rango, las recibidas en ese periodo.
-        if any(nombre in request.query_params for nombre in PARAMETROS):
-            return Response(services.ordenes_por_estado(periodo_para_caja(request)))
         return Response(services.ordenes_por_estado())
+
+
+class OrdenesDelPeriodoView(APIView):
+    """Las ordenes con movimiento en el dia o mes, cada una en la etapa donde quedo al cerrar."""
+
+    permission_classes = [AdministradorORecepcionista]
+
+    def get(self, request):
+        params = request.query_params
+        estado = opcion(params, "estado", Orden.Estado.values, "Ese estado no existe.")
+        limite = min(entero(params, "limite", 5), TOPE_LISTA)
+        return Response(
+            services.ordenes_del_periodo(periodo_para_caja(request), estado, params.get("buscar", ""), limite)
+        )
 
 
 class FidelizacionView(APIView):

@@ -26,7 +26,10 @@ export const RUTA_TURNO = "/turno";
 
 async function esSinTurno(response: Response): Promise<boolean> {
   if (response.status !== 403) return false;
-  const data: unknown = await response.clone().json().catch(() => null);
+  const data: unknown = await response
+    .clone()
+    .json()
+    .catch(() => null);
   return typeof data === "object" && data !== null && "codigo" in data && data.codigo === CODIGO_SIN_TURNO;
 }
 
@@ -40,12 +43,7 @@ type OpcionesApi = {
 /** Cookies ya resueltas de `await cookies()`, lo unico que necesita el server. */
 type CookieStore = { toString(): string };
 
-const UNSAFE: ReadonlySet<Metodo> = new Set<Metodo>([
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE",
-]);
+const UNSAFE: ReadonlySet<Metodo> = new Set<Metodo>(["POST", "PUT", "PATCH", "DELETE"]);
 
 function readCookie(name: string): string | undefined {
   return document.cookie
@@ -55,10 +53,7 @@ function readCookie(name: string): string | undefined {
 }
 
 /** Peticion desde el navegador. Adjunta el token CSRF en metodos de escritura. */
-export async function api(
-  path: string,
-  { method = "GET", body }: OpcionesApi = {},
-): Promise<Response> {
+export async function api(path: string, { method = "GET", body }: OpcionesApi = {}): Promise<Response> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
@@ -89,10 +84,7 @@ export async function leerErroresApi(response: Response): Promise<ErroresApi> {
   const data: unknown = await response.json().catch(() => null);
   if (!data || typeof data !== "object" || Array.isArray(data)) return {};
   return Object.fromEntries(
-    Object.entries(data).map(([campo, valor]) => [
-      campo,
-      Array.isArray(valor) ? valor.map(String) : [String(valor)],
-    ]),
+    Object.entries(data).map(([campo, valor]) => [campo, Array.isArray(valor) ? valor.map(String) : [String(valor)]]),
   );
 }
 
@@ -144,10 +136,7 @@ export async function actuarComo(username: string): Promise<User | null> {
 
 /** GET server-side generico: reenvia cookies y nunca lanza. Un backend caido
  * y un endpoint que aun no existe (404) se ven igual desde la pagina: null. */
-async function fetchBackend<T>(
-  path: string,
-  cookieStore: CookieStore,
-): Promise<T | null> {
+async function fetchBackend<T>(path: string, cookieStore: CookieStore): Promise<T | null> {
   const backend = process.env.BACKEND_URL ?? "http://127.0.0.1:8000";
   let response: Response;
   try {
@@ -186,10 +175,7 @@ export async function crearCliente(datos: ClienteFormulario): Promise<Response> 
   return api("/clientes", { method: "POST", body: datos });
 }
 
-export async function actualizarCliente(
-  id: number,
-  datos: Partial<ClienteFormulario>,
-): Promise<Response> {
+export async function actualizarCliente(id: number, datos: Partial<ClienteFormulario>): Promise<Response> {
   return api(`/clientes/${id}`, { method: "PATCH", body: datos });
 }
 
@@ -209,10 +195,7 @@ export type HistorialCliente = {
   }[];
 };
 
-export async function getHistorialCliente(
-  id: number,
-  cookieStore: CookieStore,
-): Promise<HistorialCliente | null> {
+export async function getHistorialCliente(id: number, cookieStore: CookieStore): Promise<HistorialCliente | null> {
   return fetchBackend<HistorialCliente>(`/clientes/${id}/ordenes`, cookieStore);
 }
 
@@ -231,10 +214,7 @@ export type UsuarioFormulario = {
   password?: string;
 };
 
-export async function getUsuario(
-  id: number,
-  cookieStore: CookieStore,
-): Promise<UsuarioAdmin | null> {
+export async function getUsuario(id: number, cookieStore: CookieStore): Promise<UsuarioAdmin | null> {
   return fetchBackend<UsuarioAdmin>(`/usuarios/${id}`, cookieStore);
 }
 
@@ -242,10 +222,7 @@ export async function crearUsuario(datos: UsuarioFormulario): Promise<Response> 
   return api("/usuarios", { method: "POST", body: datos });
 }
 
-export async function actualizarUsuario(
-  id: number,
-  datos: Partial<UsuarioFormulario>,
-): Promise<Response> {
+export async function actualizarUsuario(id: number, datos: Partial<UsuarioFormulario>): Promise<Response> {
   return api(`/usuarios/${id}`, { method: "PATCH", body: datos });
 }
 
@@ -266,10 +243,7 @@ export type HistorialAccion = {
   fecha: string;
 };
 
-export async function getHistorialUsuario(
-  id: number,
-  cookieStore: CookieStore,
-): Promise<HistorialAccion[] | null> {
+export async function getHistorialUsuario(id: number, cookieStore: CookieStore): Promise<HistorialAccion[] | null> {
   return fetchBackend<HistorialAccion[]>(`/usuarios/${id}/historial`, cookieStore);
 }
 
@@ -322,9 +296,7 @@ export async function getTiposPrenda(cookieStore: CookieStore): Promise<TipoPren
   return fetchBackend<TipoPrenda[]>("/catalogo/tipos-prenda", cookieStore);
 }
 
-export async function getNivelesDificultad(
-  cookieStore: CookieStore,
-): Promise<NivelDificultad[] | null> {
+export async function getNivelesDificultad(cookieStore: CookieStore): Promise<NivelDificultad[] | null> {
   return fetchBackend<NivelDificultad[]>("/catalogo/niveles-dificultad", cookieStore);
 }
 
@@ -336,14 +308,8 @@ export async function getServicios(cookieStore: CookieStore): Promise<Servicio[]
   return fetchBackend<Servicio[]>("/catalogo/servicios", cookieStore);
 }
 
-export async function getTarifas(
-  cookieStore: CookieStore,
-  soloVigentes = false,
-): Promise<Tarifa[] | null> {
-  return fetchBackend<Tarifa[]>(
-    `/catalogo/tarifas${soloVigentes ? "?vigentes=1" : ""}`,
-    cookieStore,
-  );
+export async function getTarifas(cookieStore: CookieStore, soloVigentes = false): Promise<Tarifa[] | null> {
+  return fetchBackend<Tarifa[]>(`/catalogo/tarifas${soloVigentes ? "?vigentes=1" : ""}`, cookieStore);
 }
 
 export async function crearTipoPrenda(datos: Omit<TipoPrenda, "id">): Promise<Response> {
@@ -367,10 +333,7 @@ export async function crearMaterial(datos: MaterialFormulario): Promise<Response
   return api("/catalogo/materiales", { method: "POST", body: datos });
 }
 
-export async function actualizarMaterial(
-  id: number,
-  datos: Partial<MaterialFormulario>,
-): Promise<Response> {
+export async function actualizarMaterial(id: number, datos: Partial<MaterialFormulario>): Promise<Response> {
   return api(`/catalogo/materiales/${id}`, { method: "PATCH", body: datos });
 }
 
@@ -378,17 +341,11 @@ export async function crearServicio(datos: Omit<Servicio, "id">): Promise<Respon
   return api("/catalogo/servicios", { method: "POST", body: datos });
 }
 
-export async function actualizarTipoPrenda(
-  id: number,
-  datos: Partial<Omit<TipoPrenda, "id">>,
-): Promise<Response> {
+export async function actualizarTipoPrenda(id: number, datos: Partial<Omit<TipoPrenda, "id">>): Promise<Response> {
   return api(`/catalogo/tipos-prenda/${id}`, { method: "PATCH", body: datos });
 }
 
-export async function actualizarServicio(
-  id: number,
-  datos: Partial<Omit<Servicio, "id">>,
-): Promise<Response> {
+export async function actualizarServicio(id: number, datos: Partial<Omit<Servicio, "id">>): Promise<Response> {
   return api(`/catalogo/servicios/${id}`, { method: "PATCH", body: datos });
 }
 
@@ -396,10 +353,7 @@ export async function crearTarifa(datos: TarifaFormulario): Promise<Response> {
   return api("/catalogo/tarifas", { method: "POST", body: datos });
 }
 
-export async function actualizarTarifa(
-  id: number,
-  datos: Partial<TarifaFormulario>,
-): Promise<Response> {
+export async function actualizarTarifa(id: number, datos: Partial<TarifaFormulario>): Promise<Response> {
   return api(`/catalogo/tarifas/${id}`, { method: "PATCH", body: datos });
 }
 
@@ -416,15 +370,11 @@ export type ReglaDescuento = {
   vigente_hasta: string | null;
 };
 
-export async function getReglasDescuento(
-  cookieStore: CookieStore,
-): Promise<ReglaDescuento[] | null> {
+export async function getReglasDescuento(cookieStore: CookieStore): Promise<ReglaDescuento[] | null> {
   return fetchBackend<ReglaDescuento[]>("/fidelizacion/reglas-descuento", cookieStore);
 }
 
-export async function crearReglaDescuento(
-  datos: Omit<ReglaDescuento, "id">,
-): Promise<Response> {
+export async function crearReglaDescuento(datos: Omit<ReglaDescuento, "id">): Promise<Response> {
   return api("/fidelizacion/reglas-descuento", { method: "POST", body: datos });
 }
 
@@ -487,9 +437,7 @@ export type ReglaInactividad = {
   activa: boolean;
 };
 
-export async function getReglasInactividad(
-  cookieStore: CookieStore,
-): Promise<ReglaInactividad[] | null> {
+export async function getReglasInactividad(cookieStore: CookieStore): Promise<ReglaInactividad[] | null> {
   return fetchBackend<ReglaInactividad[]>("/fidelizacion/reglas-inactividad", cookieStore);
 }
 
@@ -556,11 +504,7 @@ export async function solicitarRecuperacionPassword(identificador: string): Prom
   });
 }
 
-export async function confirmarRecuperacionPassword(
-  uid: string,
-  token: string,
-  password: string,
-): Promise<Response> {
+export async function confirmarRecuperacionPassword(uid: string, token: string, password: string): Promise<Response> {
   return api("/auth/confirmar-recuperacion", {
     method: "POST",
     body: { uid, token, password },
@@ -736,10 +680,7 @@ export type EventoOrden = {
 
 /** Historial inmutable de la orden en orden cronologico (HU15). Solo lo
  * consultan el administrador y la recepcionista; el operario recibe 403. */
-export async function getHistorialOrden(
-  id: number,
-  cookieStore: CookieStore,
-): Promise<EventoOrden[] | null> {
+export async function getHistorialOrden(id: number, cookieStore: CookieStore): Promise<EventoOrden[] | null> {
   return fetchBackend<EventoOrden[]>(`/ordenes/${id}/historial`, cookieStore);
 }
 
@@ -791,10 +732,7 @@ export type Comprobante =
   | { tipo: "abono"; tipo_nombre: string; generado_en: string; contenido: ContenidoComprobanteAbono }
   | { tipo: "entrega"; tipo_nombre: string; generado_en: string; contenido: ContenidoComprobanteEntrega };
 
-export async function getComprobantesOrden(
-  id: number,
-  cookieStore: CookieStore,
-): Promise<Comprobante[] | null> {
+export async function getComprobantesOrden(id: number, cookieStore: CookieStore): Promise<Comprobante[] | null> {
   return fetchBackend<Comprobante[]>(`/ordenes/${id}/comprobantes`, cookieStore);
 }
 
@@ -837,11 +775,7 @@ export async function agregarPrendaAOrden(id: number, prenda: PrendaFormulario):
   return api(`/ordenes/${id}/prendas`, { method: "POST", body: prenda });
 }
 
-export async function agregarServicioAPrenda(
-  id: number,
-  prendaId: number,
-  servicio: number,
-): Promise<Response> {
+export async function agregarServicioAPrenda(id: number, prendaId: number, servicio: number): Promise<Response> {
   return api(`/ordenes/${id}/prendas/${prendaId}/servicios`, {
     method: "POST",
     body: { servicio },
@@ -965,9 +899,7 @@ export type ConfiguracionDescuentos = {
 
 export type CambioDescuentos = { fecha: string; usuario_nombre: string; detalle: string };
 
-export async function getConfiguracionDescuentos(
-  cookieStore: CookieStore,
-): Promise<ConfiguracionDescuentos | null> {
+export async function getConfiguracionDescuentos(cookieStore: CookieStore): Promise<ConfiguracionDescuentos | null> {
   return fetchBackend<ConfiguracionDescuentos>("/ordenes/descuentos-novedad", cookieStore);
 }
 
@@ -1180,13 +1112,7 @@ export async function registrarPago(id: number, monto: string, metodo: MetodoPag
  * el seguimiento del pedido es publico por codigo en vez de requerir login. */
 
 export type EtapaSeguimiento =
-  | "Recibida"
-  | "Clasificada"
-  | "En proceso"
-  | "Control de calidad"
-  | "Lista para entrega"
-  | "Pagada"
-  | "Entregada";
+  "Recibida" | "Clasificada" | "En proceso" | "Control de calidad" | "Lista para entrega" | "Pagada" | "Entregada";
 
 /** Solo la etapa "Pagada" trae el estado del pago y sus montos, en pesos enteros: el
  * total es lo que realmente se cobra. Si es parcial, la fecha es la del ultimo abono. */
@@ -1359,30 +1285,40 @@ export async function getClientesFrecuentes(filtro: FiltroIndicador = {}): Promi
 export type OrdenPorEstado = { estado: EstadoOrden; ordenes: number };
 export type OrdenesPorEstado = { estados: OrdenPorEstado[]; total: number };
 
-export async function getOrdenesPorEstado(filtro: FiltroIndicador = {}): Promise<Response> {
-  return api(`/indicadores/ordenes-por-estado${consultaDeIndicador(filtro)}`);
+export async function getOrdenesPorEstado(): Promise<Response> {
+  return api("/indicadores/ordenes-por-estado");
 }
 
-/** El filtro del dashboard como dias completos AAAA-MM-DD (el mes va del primero al ultimo dia). */
-function rangoDeFiltro(filtro: FiltroIndicador): { desde: string; hasta: string } | null {
-  if (filtro.dia) return { desde: filtro.dia, hasta: filtro.dia };
-  if (filtro.mes) {
-    const [anio, mes] = filtro.mes.split("-").map(Number);
-    const ultimo = new Date(anio, mes, 0).getDate();
-    return { desde: `${filtro.mes}-01`, hasta: `${filtro.mes}-${String(ultimo).padStart(2, "0")}` };
-  }
-  if (filtro.desde && filtro.hasta) return { desde: filtro.desde, hasta: filtro.hasta };
-  return null;
-}
+export type OrdenDelPeriodo = {
+  id: number;
+  codigo: string;
+  cliente: string;
+  /** La etapa en la que quedo la orden al cerrar el periodo. */
+  estado: EstadoOrden;
+  valor_total: string;
+};
+export type OrdenesDelPeriodo = {
+  periodo: Periodo;
+  /** Ordenes con movimiento en el periodo, y cuantas quedaron en cada etapa. */
+  total: number;
+  estados: OrdenPorEstado[];
+  /** Las del estado pedido (todas si no se pidio uno); `resultados` trae las primeras `limite`. */
+  total_estado: number;
+  resultados: OrdenDelPeriodo[];
+};
 
-/** Las ordenes (con filtro de estado y buscador) para el listado del dashboard. */
-export async function getOrdenesLista(
+/** Las ordenes con movimiento en el dia o mes, cada una en la etapa donde quedo al cerrar. */
+export async function getOrdenesDelPeriodo(
+  filtro: FiltroIndicador,
   estado: EstadoOrden | "",
   buscar: string,
-  tamano: number,
-  filtro: FiltroIndicador = {},
+  limite: number,
 ): Promise<Response> {
-  return api(`/ordenes?${consultaDeLista({ estado, buscar, ...rangoDeFiltro(filtro) }, 1, tamano)}`);
+  const params = new URLSearchParams(consultaDeIndicador(filtro).slice(1));
+  if (estado) params.set("estado", estado);
+  if (buscar.trim()) params.set("buscar", buscar.trim());
+  params.set("limite", String(limite));
+  return api(`/indicadores/ordenes-del-periodo?${params.toString()}`);
 }
 
 export type EstrellasIndicador = { estrellas: number; cantidad: number; porcentaje: number };
@@ -1427,4 +1363,3 @@ export type IndicadoresFidelizacion = {
 export async function getIndicadoresFidelizacion(filtro: FiltroIndicador = {}): Promise<Response> {
   return api(`/indicadores/fidelizacion${consultaDeIndicador(filtro)}`);
 }
-
