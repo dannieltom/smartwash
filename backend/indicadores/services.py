@@ -69,6 +69,11 @@ def ventas(periodo):
 def _concepto(orden, monto, pagado_antes, metodos):
     """Por que entro ese valor, en pocas palabras: abono, saldo, pago completo, devolucion o descuentos."""
     if monto < 0:
+        # Al entregar, lo pagado de mas por un descuento (puntos o promocion) se devuelve en efectivo.
+        if orden.descuento_puntos > 0:
+            return "Devolucion · se pago de mas por el descuento de puntos"
+        if orden.descuento > 0:
+            return "Devolucion · se pago de mas por el descuento"
         return "Devolucion"
     if pagado_antes + monto >= orden.valor_total:
         partes = ["Pago completo" if pagado_antes == 0 else "Saldo"]
@@ -195,12 +200,19 @@ ESTADOS_EN_ORDEN = (
 )
 
 
-def ordenes_por_estado():
-    cuenta = dict(Orden.objects.values_list("estado").annotate(total=Count("id")))
+def ordenes_por_estado(periodo=None):
+    """Las ordenes por su estado actual; con periodo, solo las recibidas (creadas) en esas fechas."""
+    ordenes = Orden.objects.all()
+    if periodo is not None:
+        ordenes = ordenes.filter(creado_en__gte=periodo.inicio, creado_en__lt=periodo.fin)
+    cuenta = dict(ordenes.order_by().values_list("estado").annotate(total=Count("id")))
     estados = [
         {"estado": estado.value, "ordenes": cuenta.get(estado.value, 0)} for estado in ESTADOS_EN_ORDEN
     ]
-    return {"estados": estados, "total": sum(fila["ordenes"] for fila in estados)}
+    resultado = {"estados": estados, "total": sum(fila["ordenes"] for fila in estados)}
+    if periodo is not None:
+        resultado["periodo"] = periodo.como_dict()
+    return resultado
 
 
 def fidelizacion(periodo, hoy):

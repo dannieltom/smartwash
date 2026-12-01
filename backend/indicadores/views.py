@@ -8,7 +8,7 @@ from core.listas import entero
 from core.permissions import AdministradorORecepcionista, SoloAdministrador
 
 from . import services
-from .periodos import periodo_de
+from .periodos import PARAMETROS, periodo_de
 
 LIMITE_POR_DEFECTO = 10
 LIMITE_MAXIMO = 50
@@ -55,6 +55,9 @@ class OrdenesPorEstadoView(APIView):
     permission_classes = [AdministradorORecepcionista]
 
     def get(self, request):
+        # Sin fecha en la consulta son todas; con dia, mes o rango, las recibidas en ese periodo.
+        if any(nombre in request.query_params for nombre in PARAMETROS):
+            return Response(services.ordenes_por_estado(periodo_para_caja(request)))
         return Response(services.ordenes_por_estado())
 
 

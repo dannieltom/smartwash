@@ -363,7 +363,7 @@ function ChipDeEstado({ activo, onClick, children }: { activo: boolean; onClick:
   );
 }
 
-function OrdenesCard() {
+function OrdenesCard({ filtro, clave }: { filtro: FiltroIndicador; clave: string }) {
   const router = useRouter();
   const [elegido, setElegido] = useState<EstadoOrden | "todas">("todas");
   const [escrito, setEscrito] = useState("");
@@ -374,23 +374,26 @@ function OrdenesCard() {
 
   useEffect(() => {
     let cancelado = false;
-    leer<OrdenesPorEstado>(getOrdenesPorEstado()).then((datos) => {
+    leer<OrdenesPorEstado>(getOrdenesPorEstado(filtro)).then((datos) => {
       if (!cancelado) setConteo(datos);
     });
     return () => {
       cancelado = true;
     };
-  }, []);
+    // `clave` identifica el filtro; el objeto se recrea en cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave]);
 
   useEffect(() => {
     let cancelado = false;
-    leer<Pagina<Orden>>(getOrdenesLista(elegido === "todas" ? "" : elegido, buscado, limite)).then((datos) => {
+    leer<Pagina<Orden>>(getOrdenesLista(elegido === "todas" ? "" : elegido, buscado, limite, filtro)).then((datos) => {
       if (!cancelado) setPagina(datos);
     });
     return () => {
       cancelado = true;
     };
-  }, [elegido, buscado, limite]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [elegido, buscado, limite, clave]);
 
   function elegir(estado: EstadoOrden | "todas") {
     setElegido(estado);
@@ -408,7 +411,8 @@ function OrdenesCard() {
       {typeof conteo === "object" && conteo !== null && (
         <>
           <p className="mt-1 text-xs text-(--sw-ink-soft)">
-            Todas las ordenes segun su estado actual. Clasificalas por estado, busca una o toca una para abrirla.
+            Ordenes recibidas en el periodo elegido, segun su estado actual. Clasificalas por estado, busca una o toca
+            una para abrirla.
           </p>
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Clasificar por estado">
             <ChipDeEstado activo={elegido === "todas"} onClick={() => elegir("todas")}>
@@ -870,7 +874,7 @@ export default function IndicadoresDashboard({ rol }: { rol: Rol }) {
 
       <VentasCard datos={ventas} />
 
-      <OrdenesCard />
+      <OrdenesCard filtro={filtro} clave={claveFiltro} />
 
       {esAdministrador && (
         <>
