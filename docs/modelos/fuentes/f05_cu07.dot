@@ -1,0 +1,22 @@
+digraph G{rankdir=LR; splines=true; nodesep=0.35; ranksep=1.2; fontname="Arial"; labelloc=t; fontsize=14; label="CU07 Gestionar pagos de una orden";
+node[fontname="Arial",fontsize=10]; edge[fontname="Arial",fontsize=9];
+R[shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30",label="Recepcionista"];
+A[shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30",label="Administrador"];
+subgraph cluster0{label="SmartWash";style=rounded;color="#555555";fontsize=11;
+cu07[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",penwidth=2,label="CU07 Gestionar pagos\nde una orden"];
+i1[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Validar monto y método\n(efectivo, transferencia, tarjeta)"];
+i2[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Calcular estado de pago\ny saldo"];
+i3[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Generar comprobante\ndigital inmutable"];
+e1[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Registrar abono mínimo\n(30 %) → «Recibida»"];
+e2[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Bloquear entrega\ncon saldo pendiente"];
+e3[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Registrar devolución\n(cancelación o saldo a favor)"];
+}
+cu07->i1[style=dashed,label="«include»"];
+cu07->i2[style=dashed,label="«include»"];
+cu07->i3[style=dashed,label="«include»"];
+e1->cu07[style=dashed,label="«extend»"];
+e2->cu07[style=dashed,label="«extend»"];
+e3->cu07[style=dashed,label="«extend»"];
+R->cu07[arrowhead=none];
+A->cu07[arrowhead=none];
+}

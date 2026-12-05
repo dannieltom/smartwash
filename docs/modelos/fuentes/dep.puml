@@ -1,0 +1,42 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam dpi 200
+skinparam defaultFontName Arial
+skinparam nodeBackgroundColor #FEFECE
+skinparam nodeBorderColor #A80036
+skinparam databaseBackgroundColor #FEFECE
+skinparam databaseBorderColor #A80036
+skinparam artifactBackgroundColor #FFFFFF
+skinparam artifactBorderColor #A80036
+node "Dispositivo del usuario" as D {
+ artifact "Navegador web\n(personal y clientes)" as B
+}
+node "Vercel" as V {
+ node "Next.js 16 / React 19" as N {
+  artifact "28 páginas\n(App Router)" as P
+  artifact "Rewrite /api/*" as RW
+ }
+}
+node "Render (plan free)" as RN {
+ node "gunicorn · 1 worker" as G {
+  artifact "Django 6.1 + DRF 3.18\n10 apps · whitenoise" as DJ
+  artifact "/api/health · /api/docs/" as HC
+ }
+}
+node "Neon" as NE {
+ database "PostgreSQL\n43 migraciones" as PG
+}
+node "Resend" as RS {
+ artifact "API de correo" as MAIL
+}
+node "GitHub" as GH {
+ artifact "dannieltom/smartwash\nramas → dev → main" as REPO
+}
+B --> P : HTTPS
+RW --> DJ : HTTPS /api/* (sesión + CSRF)
+DJ --> PG : psycopg 3 (DATABASE_URL)
+DJ --> MAIL : HTTPS (RESEND_API_KEY)
+REPO ..> N : despliegue desde main
+REPO ..> G : despliegue desde main (render.yaml)
+@enduml

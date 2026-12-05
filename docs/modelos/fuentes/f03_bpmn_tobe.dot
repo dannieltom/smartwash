@@ -1,0 +1,30 @@
+digraph G { rankdir=LR; fontname="Helvetica"; node [fontname="Helvetica",fontsize=11]; edge [fontname="Helvetica",fontsize=9,color="#444444"]; subgraph cluster_c { label="Cliente"; style="filled"; fillcolor="#fafafa"; color="#999999"; fontsize=12; a0 [label="Necesita\nservicio",shape=circle,style=filled,fillcolor="#d9ead3",penwidth=1,fixedsize=false,fontsize=9];
+a1 [label="Entrega prendas",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+a5 [label="Rastrea con código\nSW-… (sin cuenta)",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+a9 [label="Recibe aviso\nde orden lista",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+a11 [label="Paga saldo y\nrecoge",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+a14 [label="Califica / PQRS",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+a15 [label="Fin",shape=circle,style=filled,fillcolor="#f4cccc",penwidth=3,fixedsize=false,fontsize=9];
+ }
+subgraph cluster_r { label="Recepcionista"; style="filled"; fillcolor="#fafafa"; color="#999999"; fontsize=12; b1 [label="Registra orden, prendas\ny servicios",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+b3 [label="Cobra abono\n(≥ 30 %)",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+b4 [label="Asigna operario",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+b10 [label="Registra decisión\nante novedad",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+b12 [label="¿Pago\ncompleto?",shape=diamond,style=filled,fillcolor="#e8f0fe",color="#1a4d8f",fontsize=9];
+b13 [label="Entrega verificando\nprenda por prenda",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+ }
+subgraph cluster_o { label="Operario"; style="filled"; fillcolor="#fafafa"; color="#999999"; fontsize=12; c1 [label="Consulta bandeja",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+c2 [label="Avanza estados\n(clasificada → en proceso\n→ control de calidad)",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+c3 [label="¿Novedad?",shape=diamond,style=filled,fillcolor="#e8f0fe",color="#1a4d8f",fontsize=9];
+c4 [label="Registra novedad\ncon foto",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+ }
+subgraph cluster_s { label="Sistema SmartWash"; style="filled"; fillcolor="#fafafa"; color="#999999"; fontsize=12; s1 [label="Genera código,\ncalcula valor y fecha",shape=box,style="rounded,filled",fillcolor="#e6f4ea",color="#9b1b30"];
+s2 [label="Guarda historial\ninmutable",shape=box,style="rounded,filled",fillcolor="#e6f4ea",color="#9b1b30"];
+s5 [label="Bloquea entrega\nsin pago completo",shape=box,style="rounded,filled",fillcolor="#e6f4ea",color="#9b1b30"];
+s6 [label="Cierra orden:\nclasifica cliente, suma puntos,\ncomprobante",shape=box,style="rounded,filled",fillcolor="#e6f4ea",color="#9b1b30"];
+s7 [label="Envía aviso\npor correo",shape=box,style="rounded,filled",fillcolor="#e6f4ea",color="#9b1b30"];
+ }
+subgraph cluster_ad { label="Administrador"; style="filled"; fillcolor="#fafafa"; color="#999999"; fontsize=12; d1 [label="Consulta indicadores,\nhistorial y promociones",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+ }
+a0->a1->b1->s1->b3->b4->c1->c2->c3; c3->c4 [label="sí"]; c4->b10->c2 [style=dashed]; c3->s2 [label="no"]; s2->s7->a9->b12; b12->s5 [label="no",style=dashed]; b12->b13 [label="sí"]; b13->s6->a11->a14->a15; s2->a5 [style=dotted]; s6->d1 [style=dotted];
+}

@@ -1,0 +1,7 @@
+digraph G { rankdir=LR; node[fontname="Helvetica",fontsize=10,shape=component,style=filled,fillcolor="#fff8e1",color="#9b1b30"]; edge[fontsize=9];
+subgraph cluster_f{label="Frontend (Vercel)";style=filled;fillcolor="#fdf2f2";color=gray; UI[label="Páginas por rol\n(App Router)"]; API[label="lib/api.ts\ncliente HTTP + CSRF"]; AU[label="Contexto de sesión\ny menús por rol"];}
+subgraph cluster_b{label="Backend (Render)";style=filled;fillcolor="#fff8e1";color=gray; ACC[label="accounts\nsesión · roles · auditoría"]; ORD[label="ordenes\norden · estados · novedades"]; PAG[label="pagos\nabono · comprobante"]; FID[label="fidelizacion\npuntos · promociones"]; NOT[label="notificaciones"]; IND[label="indicadores"]; CAT[label="catalogo + clientes"]; PER[label="core.permissions"];}
+DB[label="PostgreSQL (Neon)",shape=cylinder,fillcolor="#e8f0fe"]; MAIL[label="Resend",fillcolor="#e6f4ea"];
+UI->API; AU->API; API->ACC [label="REST/JSON"]; API->ORD; API->PAG; API->FID; API->IND; API->CAT;
+ACC->PER; ORD->PER; PAG->PER; IND->PER; ORD->CAT; PAG->ORD; FID->ORD; NOT->ORD; NOT->MAIL; FID->NOT;
+ACC->DB; ORD->DB; PAG->DB; FID->DB; IND->DB; CAT->DB; }

@@ -1,0 +1,35 @@
+digraph G{rankdir=LR; splines=true; nodesep=0.35; ranksep=1.2; fontname="Arial"; labelloc=t; fontsize=14; label="CU04 Registrar y gestionar el ciclo de vida de una orden";
+node[fontname="Arial",fontsize=10]; edge[fontname="Arial",fontsize=9];
+R[shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30",label="Recepcionista"];
+A[shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30",label="Administrador"];
+O[shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30",label="Operario"];
+subgraph cluster0{label="SmartWash";style=rounded;color="#555555";fontsize=11;
+cu04[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",penwidth=2,label="CU04 Registrar y gestionar\nciclo de vida de una orden"];
+i1[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Calcular valor, descuento\ny fecha estimada"];
+i2[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Registrar evento\nen el historial"];
+i3[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Exigir abono mínimo\n(CU07) antes de asignar"];
+e1[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Agregar prendas\no servicios"];
+e2[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Asignar a operario"];
+e3[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Registrar entrega\nverificando prendas"];
+e4[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Cancelar con motivo"];
+e5[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Consultar bandeja\nde trabajo"];
+}
+cu04->i1[style=dashed,label="«include»"];
+cu04->i2[style=dashed,label="«include»"];
+cu04->i3[style=dashed,label="«include»"];
+e1->cu04[style=dashed,label="«extend»"];
+R->e1[arrowhead=none];
+e2->cu04[style=dashed,label="«extend»"];
+R->e2[arrowhead=none];
+A->e2[arrowhead=none];
+e3->cu04[style=dashed,label="«extend»"];
+R->e3[arrowhead=none];
+A->e3[arrowhead=none];
+e4->cu04[style=dashed,label="«extend»"];
+R->e4[arrowhead=none];
+A->e4[arrowhead=none];
+e5->cu04[style=dashed,label="«extend»"];
+O->e5[arrowhead=none];
+R->cu04[arrowhead=none];
+A->cu04[arrowhead=none];
+}

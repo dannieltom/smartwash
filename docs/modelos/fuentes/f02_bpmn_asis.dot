@@ -1,0 +1,19 @@
+digraph G { rankdir=LR; fontname="Helvetica"; node [fontname="Helvetica",fontsize=11]; edge [fontname="Helvetica",fontsize=9,color="#444444"]; newrank=true; subgraph cluster_c { label="Cliente"; style="filled"; fillcolor="#fafafa"; color="#999999"; fontsize=12; a0 [label="Necesita\nservicio",shape=circle,style=filled,fillcolor="#d9ead3",penwidth=1,fixedsize=false,fontsize=9];
+a1 [label="Lleva prendas y\npregunta precio",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+a9 [label="Llama o va\npara saber el estado",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+a12 [label="Recoge prendas\ny paga",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+a13 [label="Fin",shape=circle,style=filled,fillcolor="#f4cccc",penwidth=3,fixedsize=false,fontsize=9];
+ }
+subgraph cluster_r { label="Recepcionista / dueño"; style="filled"; fillcolor="#fafafa"; color="#999999"; fontsize=12; b1 [label="Recibe y cuenta prendas\n(a ojo)",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+b2 [label="Anota en libreta\no Excel",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+b3 [label="Entrega papel\nde recibo",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+b8 [label="Busca en libreta\nel estado",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+b10 [label="¿Pago\ncompleto?",shape=diamond,style=filled,fillcolor="#e8f0fe",color="#1a4d8f",fontsize=9];
+b11 [label="Cobra y entrega\n(sin historial)",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+ }
+subgraph cluster_o { label="Operario"; style="filled"; fillcolor="#fafafa"; color="#999999"; fontsize=12; c1 [label="Lava / plancha\nsegún nota verbal",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+c2 [label="Avisa de daños\nde palabra",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+c3 [label="Deja prendas\nlistas",shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30"];
+ }
+a0->a1->b1->b2->b3->c1->c2->c3->b10; b10->b11 [label="sí"]; b10->b8 [label="no",style=dashed]; a9->b8 [style=dashed]; b11->a12->a13;
+}
