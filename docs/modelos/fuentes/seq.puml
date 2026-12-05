@@ -1,0 +1,46 @@
+@startuml
+skinparam shadowing false
+skinparam dpi 200
+hide footbox
+skinparam defaultFontSize 16
+skinparam ParticipantFontSize 15
+skinparam sequenceMessageAlign left
+skinparam defaultFontName Arial
+skinparam sequenceParticipantBackgroundColor #FEFECE
+skinparam sequenceParticipantBorderColor #A80036
+skinparam sequenceLifeLineBorderColor #A80036
+skinparam sequenceArrowColor #A80036
+actor Recepcionista as R
+participant "Frontend\n(Next.js)" as F
+participant "RegistrarEntregaView\n(POST /api/ordenes/{id}/entrega)" as V
+participant "EntregaSerializer" as S
+participant "Orden · Novedad · DanoPrenda\nHistorialOrden · Comprobante" as M
+database "PostgreSQL" as DB
+R -> F : verifica cada prenda
+F -> V : POST /api/ordenes/{id}/entrega (sesión + CSRF)
+activate V
+V -> S : permiso Administrador/Recepcionista + is_valid()
+V -> DB : BEGIN + SELECT … FOR UPDATE (orden)
+V -> M : ¿estado == "Lista para entrega"?
+alt estado distinto → 400
+ V --> F : 400 {"estado": …}
+else estado correcto
+ V -> S : verificar_contra(orden)
+ S --> V : novedades, daños
+ alt hay novedades
+  V -> M : registrar_novedades() / registrar_danos()\n→ orden "Con novedad"
+  V --> F : 200 OrdenSerializer + COMMIT
+ else todo coincide
+  V -> M : entregar_orden(): estado = "Entregada"\n+ fecha_entrega + orden.save()
+  alt saldo pendiente (HU24)
+   V --> F : 400 con el saldo (ROLLBACK)
+  else pago completo
+   V -> M : reclasificar_cliente() + acumular_puntos()
+   V -> M : registrar_evento(Entrega) → HistorialOrden
+   V -> M : generar_comprobante(Entrega)
+   V --> F : 200 OrdenSerializer (Entregada) + COMMIT
+     end
+ end
+end
+deactivate V
+@enduml

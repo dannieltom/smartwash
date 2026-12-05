@@ -1,0 +1,6 @@
+digraph G { rankdir=LR; node[fontname="Helvetica",fontsize=10,shape=box,style=filled,color="#9b1b30"]; edge[fontsize=9];
+A [label="«actor»\nRecepcionista",shape=box,fillcolor="#ffffff"];
+I1 [label="«interfaz»\nFormularioOrden",fillcolor="#e8f0fe"]; I2 [label="«interfaz»\nPantallaPago",fillcolor="#e8f0fe"]; I3 [label="«interfaz»\nPantallaEntrega",fillcolor="#e8f0fe"];
+C1 [label="«control»\nControlOrden",shape=ellipse,fillcolor="#fff8e1"]; C2 [label="«control»\nControlPago",shape=ellipse,fillcolor="#fff8e1"]; C3 [label="«control»\nControlEntrega",shape=ellipse,fillcolor="#fff8e1"];
+E1 [label="«entidad»\nOrden",fillcolor="#e6f4ea"]; E2 [label="«entidad»\nPrenda",fillcolor="#e6f4ea"]; E3 [label="«entidad»\nTarifa",fillcolor="#e6f4ea"]; E4 [label="«entidad»\nPago",fillcolor="#e6f4ea"]; E5 [label="«entidad»\nHistorialOrden",fillcolor="#e6f4ea"]; E6 [label="«entidad»\nCliente",fillcolor="#e6f4ea"];
+A->I1;A->I2;A->I3; I1->C1;I2->C2;I3->C3; C1->E1;C1->E2;C1->E3;C1->E6; C2->E4;C2->E1; C3->E1;C3->E5;C3->E4; }

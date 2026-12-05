@@ -1,0 +1,116 @@
+@startuml
+skinparam shadowing false
+skinparam dpi 200
+skinparam defaultFontName Arial
+skinparam classBackgroundColor #FEFECE
+skinparam classBorderColor #A80036
+skinparam classArrowColor #A80036
+skinparam classAttributeIconSize 0
+skinparam ranksep 55
+skinparam nodesep 30
+hide empty methods
+hide circle
+top to bottom direction
+class User {
+ username
+ rol
+}
+class Cliente {
+ nombre_completo
+ documento
+ clasificacion
+ puntos
+}
+class Orden {
+ codigo
+ estado
+ estado_pago
+ fecha_estimada_entrega
+ valor_total
+ abono_requerido
+ cambiar_estado()
+}
+class Prenda {
+ cantidad
+ peso
+ color
+}
+class OrdenServicio {
+ valor_aplicado
+ es_excepcion
+}
+class Tarifa {
+ valor_base
+ precio_por_kilo
+ plazo_entrega_dias
+}
+class TipoPrenda {
+ nombre
+ peso_estandar
+}
+class Servicio {
+ nombre
+}
+class Material {
+ nombre
+}
+class NivelDificultad {
+ nombre
+ factor
+}
+class Pago {
+ monto
+ metodo
+}
+class HistorialOrden {
+ tipo_evento
+ detalle
+}
+class Novedad {
+ descripcion
+ decision
+}
+class DanoPrenda {
+ tipo
+ valor_declarado
+}
+class Calificacion {
+ estrellas
+}
+class EtapaDeTrabajo {
+ estado
+ inicio / fin
+}
+class Comunicacion {
+ tipo
+ enviada_en
+}
+class Promocion {
+ nombre
+ valor
+}
+class BeneficioInactividad {
+ puntos
+}
+User "0..1" <-- Orden : recepcionista / operario
+Cliente "1" <-- "*" Orden
+Orden "1" *-- "1..*" Prenda
+Prenda "1" *-- "1..*" OrdenServicio
+OrdenServicio "*" --> "1" Tarifa
+Tarifa "*" --> "1" TipoPrenda
+Tarifa "*" --> "1" Servicio
+Prenda "*" --> "1" TipoPrenda
+Prenda "*" --> "1" Material
+Material "*" --> "1" NivelDificultad
+Orden "1" <-- "*" Pago
+Orden "1" <-- "*" HistorialOrden
+Orden "1" <-- "*" Novedad
+Prenda "1" <-- "*" Novedad
+Prenda "1" <-- "0..1" DanoPrenda
+Orden "1" <-- "0..1" Calificacion
+Orden "1" <-- "*" EtapaDeTrabajo
+User "1" <-- "*" EtapaDeTrabajo
+Cliente "1" <-- "*" Comunicacion
+Promocion "0..1" <-- "*" Comunicacion
+Cliente "1" <-- "*" BeneficioInactividad
+@enduml

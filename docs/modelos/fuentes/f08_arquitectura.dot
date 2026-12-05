@@ -1,0 +1,12 @@
+digraph G { rankdir=TB; fontname="Helvetica"; node [fontname="Helvetica",fontsize=11,shape=box,style="rounded,filled",color="#9b1b30"]; edge[fontsize=9];
+subgraph cluster_p { label="Capa de presentación (Vercel)"; style=filled; fillcolor="#fdf2f2"; color=gray;
+ N [label="Navegador\n(personal y cliente)",fillcolor="#ffffff"]; F [label="Next.js 16 · React 19 · TypeScript\nApp Router · 28 páginas · Tailwind 4\nlib/api.ts (cliente único)",fillcolor="#fff8e1"]; }
+subgraph cluster_a { label="Capa de aplicación (Render · gunicorn)"; style=filled; fillcolor="#fff8e1"; color=gray;
+ V [label="Vistas DRF\n(ViewSets / APIView)\npermisos por rol: core/permissions.py",fillcolor="#ffffff"];
+ S [label="Serializers\nvalidación y reglas de negocio",fillcolor="#ffffff"];
+ SV [label="Servicios\nfidelizacion/services.py · ordenes/estimacion.py\nordenes/historial.py · indicadores/services.py",fillcolor="#ffffff"];
+ M [label="Modelos ORM (Django)\n10 apps · 31 tablas",fillcolor="#ffffff"]; }
+subgraph cluster_d { label="Capa de datos"; style=filled; fillcolor="#e8f0fe"; color=gray;
+ DB [label="PostgreSQL (Neon)\n43 migraciones · 33 CHECK",shape=cylinder,fillcolor="#ffffff"]; }
+EX [label="Resend\n(correo)",fillcolor="#e6f4ea"];
+N->F [label="HTTPS"]; F->V [label="/api/* (sesión + CSRF)"]; V->S->SV->M->DB; SV->EX [label="HTTPS"]; }

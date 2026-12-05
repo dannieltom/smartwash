@@ -1,0 +1,55 @@
+@startuml
+top to bottom direction
+skinparam shadowing false
+skinparam dpi 200
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam usecaseBackgroundColor #FEFECE
+skinparam usecaseBorderColor #A80036
+skinparam actorBackgroundColor #FEFECE
+skinparam actorBorderColor #A80036
+actor "Administrador" as A
+actor "Recepcionista" as R
+actor "Operario" as O
+actor "Cliente\n(vista pública)" as C
+actor "Sistema" as S
+rectangle "SmartWash" {
+ usecase "CU01 Gestionar usuarios,\nroles y acceso" as U1
+ usecase "CU02 Gestionar clientes" as U2
+ usecase "CU03 Configurar catálogo\ny tarifas" as U3
+ usecase "CU04 Registrar y gestionar\nciclo de vida de una orden" as U4
+ usecase "CU05 Gestionar trazabilidad\ny control de calidad" as U5
+ usecase "CU06 Registrar incidencia,\nevidencia y queja postventa" as U6
+ usecase "CU07 Gestionar pagos\nde una orden" as U7
+ usecase "CU08 Gestionar fidelización\nde un cliente" as U8
+ usecase "CU09 Recibir y consultar\nnotificaciones" as U9
+ usecase "CU10 Consultar indicadores\ndel negocio" as U10
+}
+U1 -[hidden]down-> U6
+U2 -[hidden]down-> U7
+U3 -[hidden]down-> U8
+U4 -[hidden]down-> U9
+U5 -[hidden]down-> U10
+U6 -[hidden]down-> S
+A --> U1
+A --> U3
+A --> U7
+A --> U8
+A --> U10
+R --> U2
+R --> U4
+R --> U6
+R --> U7
+R --> U8
+O --> U1
+O --> U4
+O --> U5
+O --> U6
+C --> U6
+C --> U5
+C --> U9
+S --> U4
+S --> U5
+S --> U8
+S --> U9
+@enduml

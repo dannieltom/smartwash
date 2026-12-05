@@ -1,0 +1,33 @@
+digraph G{rankdir=LR; splines=true; nodesep=0.35; ranksep=1.2; fontname="Arial"; labelloc=t; fontsize=14; label="CU06 Registrar incidencia, evidencia y queja postventa";
+node[fontname="Arial",fontsize=10]; edge[fontname="Arial",fontsize=9];
+O[shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30",label="Operario"];
+R[shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30",label="Recepcionista"];
+A[shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30",label="Administrador"];
+C[shape=box,style="rounded,filled",fillcolor="#fff8e1",color="#9b1b30",label="Cliente (vista pública)"];
+subgraph cluster0{label="SmartWash";style=rounded;color="#555555";fontsize=11;
+cu06[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",penwidth=2,label="CU06 Registrar incidencia,\nevidencia y queja postventa"];
+i1[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Adjuntar fotografía\n(≤ 500 KB)"];
+i2[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Pausar la orden\n(«Con novedad»)"];
+e1[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Registrar decisión\ndel cliente"];
+e2[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Registrar daño\no pérdida"];
+e3[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Marcar daño\ncomo pagado"];
+e4[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Enviar PQRS (queja)"];
+e5[shape=ellipse,style=filled,fillcolor="#FEFECE",color="#A80036",label="Calificar la atención"];
+}
+cu06->i1[style=dashed,label="«include»"];
+cu06->i2[style=dashed,label="«include»"];
+e1->cu06[style=dashed,label="«extend»"];
+R->e1[arrowhead=none];
+A->e1[arrowhead=none];
+e2->cu06[style=dashed,label="«extend»"];
+R->e2[arrowhead=none];
+A->e2[arrowhead=none];
+e3->cu06[style=dashed,label="«extend»"];
+A->e3[arrowhead=none];
+e4->cu06[style=dashed,label="«extend»"];
+C->e4[arrowhead=none];
+e5->cu06[style=dashed,label="«extend»"];
+C->e5[arrowhead=none];
+O->cu06[arrowhead=none];
+C->cu06[arrowhead=none];
+}

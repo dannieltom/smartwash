@@ -1,0 +1,50 @@
+@startuml
+skinparam shadowing false
+skinparam dpi 200
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam ParticipantFontSize 15
+skinparam sequenceMessageAlign left
+hide footbox
+skinparam ParticipantBackgroundColor #FEFECE
+skinparam ParticipantBorderColor #A80036
+skinparam LifeLineBorderColor #A80036
+skinparam ArrowColor #A80036
+skinparam SequenceGroupBorderColor #A80036
+actor Recepcionista as R
+actor Operario as O
+participant "Frontend\n(Next.js)" as F
+participant "API Django\n(vistas + serializers)" as A
+database "PostgreSQL" as DB
+participant "Resend\n(correo)" as M
+actor Cliente as C
+== 1. Creación ==
+R -> F : datos del cliente, prendas y servicios
+F -> A : POST /api/ordenes
+A -> DB : código único, valor (tarifa vigente + descuentos),\nabono_requerido → orden "En espera"
+A --> F : 201 orden
+== 2. Abono y asignación ==
+R -> F : cobra el abono
+F -> A : POST /api/ordenes/{id}/pagos
+A -> DB : Pago; si total ≥ abono → "Recibida" + HistorialOrden
+R -> F : elige operario (recomendado: menos carga, en turno)
+F -> A : POST /api/ordenes/{id}/asignacion
+A -> DB : operario asignado + HistorialOrden
+== 3. Procesamiento ==
+O -> F : abre su bandeja
+F -> A : GET /api/ordenes/bandeja
+loop mientras avanza el trabajo
+ O -> F : actualiza el estado
+ F -> A : POST /api/ordenes/{id}/estado
+ A -> DB : Clasificada → En proceso → Control de calidad\n(reproceso: vuelve a En proceso) + HistorialOrden
+end
+A -> DB : estado "Lista para entrega"
+A -> M : aviso de orden lista (tras el commit)
+M -> C : correo "tu orden está lista"
+== 4. Entrega ==
+C -> R : llega por su orden
+R -> F : verifica prendas contra lo solicitado
+F -> A : POST /api/ordenes/{id}/entrega
+A -> DB : pago completo → "Entregada", puntos, comprobante
+A --> F : 200 orden entregada
+@enduml
